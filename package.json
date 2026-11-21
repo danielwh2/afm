@@ -14,11 +14,20 @@
     "afm": "./dist/src/cli.js"
   },
   "files": [
-    "dist",
+    "dist/src",
     "SPEC.md",
     "SKILL.md",
-    "README.md"
+    "README.md",
+    "LICENSE"
   ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/danielwh2/afm.git"
+  },
+  "homepage": "https://github.com/danielwh2/afm#readme",
+  "bugs": {
+    "url": "https://github.com/danielwh2/afm/issues"
+  },
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "check": "tsc -p tsconfig.json --noEmit",
@@ -27,6 +36,7 @@
     "fmt": "oxfmt src test bench examples",
     "fmt:check": "oxfmt --check src test bench examples",
     "test": "npm run build && node --test dist/test/*.test.js",
+    "prepublishOnly": "npm run check && npm run lint && npm run fmt:check && npm test",
     "bench": "npm run build && node dist/bench/bench.js",
     "bench:compare": "npm run build && node dist/bench/compare.js",
     "demo": "npm run build && node dist/examples/demo.js"
