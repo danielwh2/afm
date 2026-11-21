@@ -1,0 +1,13 @@
+{
+  "options": {
+    "today": "2026-11-21"
+  },
+  "expect": {
+    "ruleIds": [],
+    "factConfidences": [],
+    "exampleCount": 0,
+    "dataCount": 1,
+    "proseCount": 0,
+    "diagnosticCodes": ["disallowed-rule"]
+  }
+}

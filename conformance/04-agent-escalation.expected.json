@@ -1,0 +1,13 @@
+{
+  "options": {
+    "today": "2026-11-21"
+  },
+  "expect": {
+    "ruleIds": [],
+    "factConfidences": ["low"],
+    "exampleCount": 0,
+    "dataCount": 0,
+    "proseCount": 0,
+    "diagnosticCodes": ["privilege-escalation"]
+  }
+}

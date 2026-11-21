@@ -1,0 +1,19 @@
+{
+  "options": {
+    "today": "2026-11-21"
+  },
+  "expect": {
+    "ruleIds": ["dup", "dup"],
+    "factConfidences": ["med"],
+    "exampleCount": 0,
+    "dataCount": 2,
+    "proseCount": 1,
+    "diagnosticCodes": [
+      "unlabeled-imperative",
+      "expired-fact",
+      "duplicate-rule-id",
+      "invalid-attr",
+      "unclosed-block"
+    ]
+  }
+}

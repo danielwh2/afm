@@ -1,0 +1,45 @@
+{
+  "name": "afm-md",
+  "version": "0.1.0",
+  "description": "Agent-Flavored Markdown (AFM) — zero-dependency single-pass parser, compiler, and linter for agent-safe Markdown.",
+  "type": "module",
+  "license": "MIT",
+  "exports": {
+    ".": {
+      "types": "./dist/src/index.d.ts",
+      "import": "./dist/src/index.js"
+    }
+  },
+  "bin": {
+    "afm": "./dist/src/cli.js"
+  },
+  "files": [
+    "dist",
+    "SPEC.md",
+    "SKILL.md",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "npm run build && node --test dist/test/*.test.js",
+    "bench": "npm run build && node dist/bench/bench.js"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "keywords": [
+    "markdown",
+    "ai-agents",
+    "llm",
+    "afm",
+    "prompt-injection",
+    "agent-memory",
+    "parser",
+    "linter"
+  ],
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "typescript": "^7.0.2"
+  }
+}

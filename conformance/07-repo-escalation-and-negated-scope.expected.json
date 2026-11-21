@@ -1,0 +1,14 @@
+{
+  "options": {
+    "activePaths": ["src/audio/engine.ts"],
+    "today": "2026-11-21"
+  },
+  "expect": {
+    "ruleIds": ["spoofed-user", "matched-audio"],
+    "factConfidences": [],
+    "exampleCount": 0,
+    "dataCount": 0,
+    "proseCount": 0,
+    "diagnosticCodes": ["privilege-escalation"]
+  }
+}

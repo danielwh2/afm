@@ -1,0 +1,15 @@
+{
+  "options": {
+    "activePaths": ["src/audio/engine.ts"],
+    "activePhase": "review",
+    "today": "2026-11-21"
+  },
+  "expect": {
+    "ruleIds": ["audio-only", "review-only"],
+    "factConfidences": [],
+    "exampleCount": 0,
+    "dataCount": 0,
+    "proseCount": 0,
+    "diagnosticCodes": []
+  }
+}

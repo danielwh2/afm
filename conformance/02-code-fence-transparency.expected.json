@@ -1,0 +1,13 @@
+{
+  "options": {
+    "today": "2026-11-21"
+  },
+  "expect": {
+    "ruleIds": ["real-rule"],
+    "factConfidences": [],
+    "exampleCount": 1,
+    "dataCount": 0,
+    "proseCount": 1,
+    "diagnosticCodes": []
+  }
+}
