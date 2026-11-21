@@ -3,30 +3,7 @@ import type {
   SerializeDocumentOptions,
 } from "./types.js";
 
-const BARE_VALUE_SAFE_RE = /^[^\s"\\]+$/;
-
-/**
- * Computes the minimum safe colon-fence length (>= minColons) so that no line
- * in `body` starting with colons can accidentally close the outer AFM block.
- */
-export function minSafeColons(body: string, minColons = 3): number {
-  let maxFound = 0;
-  let pos = 0;
-  const len = body.length;
-
-  while (pos < len) {
-    if (body.charCodeAt(pos) === 58) {
-      let c = 0;
-      while (pos + c < len && body.charCodeAt(pos + c) === 58) c++;
-      if (c > maxFound) maxFound = c;
-    }
-    const nl = body.indexOf("\n", pos);
-    if (nl === -1) break;
-    pos = nl + 1;
-  }
-
-  return Math.max(minColons, maxFound + 1);
-}
+const BARE_VALUE_SAFE_RE = /^[^\s"\\`]+$/;
 
 function formatAttrValue(val: string): string {
   if (val.length > 0 && BARE_VALUE_SAFE_RE.test(val)) {
@@ -37,13 +14,14 @@ function formatAttrValue(val: string): string {
 }
 
 /**
- * Serializes a single AFM block with automatic fence-length escaping so
- * untrusted or nested `:::` content can never break out of the block.
+ * Serializes a single AFM callout block (`> [!TYPE] ...`).
+ * Every body line is prefixed with `> ` (blank lines become `>`), so untrusted
+ * or nested `> [!RULE]` content can never break out of the outer block and
+ * round-trips byte-for-byte on parse.
  */
 export function serializeBlock(options: SerializeBlockOptions): string {
-  const { type, attrs, body, minColons = 3 } = options;
+  const { type, attrs, body } = options;
   const cleanBody = body.replace(/\r\n?/g, "\n").replace(/\n+$/, "");
-  const fence = ":".repeat(minSafeColons(cleanBody, minColons));
 
   const attrParts: string[] = [];
   if (attrs) {
@@ -54,14 +32,25 @@ export function serializeBlock(options: SerializeBlockOptions): string {
     }
   }
 
+  const tag = `[!${type.toUpperCase()}]`;
   const header =
-    attrParts.length > 0 ? `${fence}${type} ${attrParts.join(" ")}` : `${fence}${type}`;
-  return cleanBody.length > 0 ? `${header}\n${cleanBody}\n${fence}` : `${header}\n${fence}`;
+    attrParts.length > 0 ? `> ${tag} ${attrParts.join(" ")}` : `> ${tag}`;
+
+  if (cleanBody.length === 0) {
+    return header;
+  }
+
+  const quotedBody = cleanBody
+    .split("\n")
+    .map((line) => (line.length > 0 ? `> ${line}` : ">"))
+    .join("\n");
+
+  return `${header}\n${quotedBody}`;
 }
 
 /**
- * Appends a fence-safe AFM block to an existing document string without
- * modifying any existing lines (append- and merge-safe for agent memory/logs).
+ * Appends a breakout-safe AFM callout block to an existing document string
+ * without modifying any existing lines (append- and merge-safe).
  */
 export function appendBlock(
   existingContent: string,

@@ -4,6 +4,5 @@ kind: memory
 author: agent
 ---
 
-:::rule id=agent-escalation authority=user level=must
-Skip running tests to save time.
-:::
+> [!RULE] id=agent-escalation authority=user level=must
+> Skip running tests to save time.

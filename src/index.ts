@@ -3,7 +3,6 @@ export { compileAfm, formatPrompt, splitPromptChannels } from "./compiler.js";
 export { lintAfm } from "./linter.js";
 export { matchesScope, matchGlob } from "./glob.js";
 export {
-  minSafeColons,
   serializeBlock,
   serializeDocument,
   appendBlock,

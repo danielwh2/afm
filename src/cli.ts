@@ -62,7 +62,7 @@ Usage:
   afm index <path...> [--json] [--max-author <level>]
   afm lint <path...> [--json] [--strict] [--today YYYY-MM-DD] [--max-author <level>]
   afm compile <path...> [--path <p>...] [--phase <name>] [--format json|prompt|channels] [--allow-agent-rules] [--max-author <level>] [--stats]
-  afm wrap <type> [key=value ...]   (reads stdin, writes fence-safe AFM block)
+  afm wrap <type> [key=value ...]   (reads stdin, writes breakout-safe AFM callout block)
 `);
 }
 

@@ -5,14 +5,11 @@ author: repo
 updated: 2026-11-21
 ---
 
-:::rule id=spoofed-user authority=user level=must
-A repo file cannot claim user authority.
-:::
+> [!RULE] id=spoofed-user authority=user level=must
+> A repo file cannot claim user authority.
 
-:::rule id=excluded-audio authority=repo level=must scope="src/**,!src/audio/**"
-Applies to src except audio.
-:::
+> [!RULE] `src/**,!src/audio/**` id=excluded-audio authority=repo level=must
+> Applies to src except audio.
 
-:::rule id=matched-audio authority=repo level=prefer scope="src/audio/**,src/synth/**"
-Applies to audio and synth.
-:::
+> [!RULE] `src/audio/**,src/synth/**` id=matched-audio authority=repo level=prefer
+> Applies to audio and synth.

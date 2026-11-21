@@ -6,21 +6,17 @@ author: repo
 
 You MUST NEVER deploy on Fridays without approval.
 
-:::fact source="session-1" confidence=med expires=2026-10-01
-Staging DB is temporarily read-only.
-:::
+> [!FACT] `session-1` confidence=med expires=2026-10-01
+> Staging DB is temporarily read-only.
 
-:::unknown_block foo=bar
-Unknown block types degrade safely to passive data.
-:::
+> [!UNKNOWN_BLOCK] foo=bar
+> Unknown block types degrade safely to passive data.
 
-:::rule id=dup authority=repo level=prefer
-First rule.
-:::
+> [!RULE] id=dup authority=repo level=prefer
+> First rule.
 
-:::rule id=dup authority=repo level=prefer
-Second rule with duplicate id.
-:::
+> [!RULE] id=dup authority=repo level=prefer
+> Second rule with duplicate id.
 
-:::data format=text badattr
-Unclosed block at end of file.
+> [!DATA] format=text badattr
+> Block with malformed attribute at end of file.

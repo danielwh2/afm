@@ -82,7 +82,7 @@ def lint_afm(
                                 severity="warning",
                                 message=(
                                     f'Imperative phrasing ("{match.group(1)}") in unmarked prose inside '
-                                    f"kind={doc.frontmatter.kind}; wrap in :::rule if intentional or :::data if passive"
+                                    f"kind={doc.frontmatter.kind}; wrap in > [!RULE] if intentional or > [!DATA] if passive"
                                 ),
                                 file=seg.file,
                                 line=seg.start_line + i,

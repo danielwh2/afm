@@ -192,7 +192,7 @@ def compile_afm(
                     continue
 
                 raw_level = block.attrs.get("level")
-                level = raw_level if raw_level in VALID_LEVELS else "prefer"
+                level = raw_level if raw_level in VALID_LEVELS else "must"
                 rule_id = block.attrs.get("id")
                 if rule_id:
                     if rule_id in seen_rule_ids:

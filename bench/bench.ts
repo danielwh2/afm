@@ -25,32 +25,28 @@ function generateDoc(numBlocks: number, scopePrefix = "src/mod"): string {
     const kind = i % 4;
     if (kind === 0) {
       parts.push(
-        `:::rule id=r-${i} authority=repo level=${i % 2 === 0 ? "must" : "prefer"} scope="${scope}"`,
-        `Ensure module ${mod} handler #${i} validates inputs before touching state.`,
-        ":::",
+        `> [!RULE] \`${scope}\` id=r-${i} level=${i % 2 === 0 ? "must" : "prefer"}`,
+        `> Ensure module ${mod} handler #${i} validates inputs before touching state.`,
         "",
       );
     } else if (kind === 1) {
       parts.push(
-        `:::fact source="session-${i}" confidence=high verified=2026-11-20 scope="${scope}"`,
-        `Module ${mod} endpoint #${i} returns HTTP 429 after 120 req/min.`,
-        ":::",
+        `> [!FACT] \`session-${i}\` confidence=high verified=2026-11-20 scope="${scope}"`,
+        `> Module ${mod} endpoint #${i} returns HTTP 429 after 120 req/min.`,
         "",
       );
     } else if (kind === 2) {
       parts.push(
-        `:::example for=r-${i - 2} scope="${scope}"`,
-        "```ts",
-        `export function check_${i}(v: string) { return v.length > 0; }`,
-        "```",
-        ":::",
+        `> [!EXAMPLE] \`r-${i - 2}\` scope="${scope}"`,
+        "> ```ts",
+        `> export function check_${i}(v: string) { return v.length > 0; }`,
+        "> ```",
         "",
       );
     } else {
       parts.push(
-        `:::data format=log source="ci-${i}" scope="${scope}"`,
-        `[2026-11-21T01:00:00Z] INFO mod-${mod} job=${i} duration_ms=42`,
-        ":::",
+        `> [!DATA] \`ci-${i}\` format=log scope="${scope}"`,
+        `> [2026-11-21T01:00:00Z] INFO mod-${mod} job=${i} duration_ms=42`,
         "",
       );
     }

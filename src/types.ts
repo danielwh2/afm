@@ -8,7 +8,6 @@ export type DataFormat = "text" | "json" | "yaml" | "csv" | "log";
 export type DiagnosticSeverity = "error" | "warning";
 
 export type DiagnosticCode =
-  | "unclosed-block"
   | "invalid-attr"
   | "privilege-escalation"
   | "disallowed-rule"
@@ -193,8 +192,6 @@ export interface SerializeBlockOptions {
   type: BlockType | string;
   attrs?: Record<string, string | boolean | undefined>;
   body: string;
-  /** Minimum fence length (default: 3). Automatically increased if body contains :::. */
-  minColons?: number;
 }
 
 export interface SerializeDocumentOptions {

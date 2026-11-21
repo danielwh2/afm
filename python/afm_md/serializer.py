@@ -1,23 +1,11 @@
-"""Fence-safe AFM block and document serializer."""
+"""Breakout-safe AFM callout block and document serializer."""
 
 from __future__ import annotations
 
 import re
 from typing import Any, Mapping, Sequence
 
-_BARE_SAFE_RE = re.compile(r'^[^\s"\\]+$')
-
-
-def min_safe_colons(body: str, min_colons: int = 3) -> int:
-    max_found = 0
-    for line in body.split("\n"):
-        if line.startswith(":"):
-            count = 0
-            while count < len(line) and line[count] == ":":
-                count += 1
-            if count > max_found:
-                max_found = count
-    return max(min_colons, max_found + 1)
+_BARE_SAFE_RE = re.compile(r'^[^\s"\\`]+$')
 
 
 def _format_attr_value(val: str) -> str:
@@ -31,10 +19,8 @@ def serialize_block(
     block_type: str,
     body: str,
     attrs: Mapping[str, str | bool | None] | None = None,
-    min_colons: int = 3,
 ) -> str:
     clean_body = body.replace("\r\n", "\n").replace("\r", "\n").rstrip("\n")
-    fence = ":" * min_safe_colons(clean_body, min_colons)
     parts: list[str] = []
     if attrs:
         for k, v in attrs.items():
@@ -42,8 +28,12 @@ def serialize_block(
                 continue
             sval = "true" if v is True else "false" if v is False else str(v)
             parts.append(f"{k}={_format_attr_value(sval)}")
-    header = f"{fence}{block_type} {' '.join(parts)}" if parts else f"{fence}{block_type}"
-    return f"{header}\n{clean_body}\n{fence}" if clean_body else f"{header}\n{fence}"
+    tag = f"[!{block_type.upper()}]"
+    header = f"> {tag} {' '.join(parts)}" if parts else f"> {tag}"
+    if not clean_body:
+        return header
+    quoted = "\n".join(f"> {line}" if line else ">" for line in clean_body.split("\n"))
+    return f"{header}\n{quoted}"
 
 
 def append_block(
@@ -51,9 +41,8 @@ def append_block(
     block_type: str,
     body: str,
     attrs: Mapping[str, str | bool | None] | None = None,
-    min_colons: int = 3,
 ) -> str:
-    serialized = serialize_block(block_type, body, attrs=attrs, min_colons=min_colons)
+    serialized = serialize_block(block_type, body, attrs=attrs)
     if not existing_content.strip():
         return f"{serialized}\n"
     return f"{existing_content.rstrip(chr(10))}\n\n{serialized}\n"
@@ -90,7 +79,6 @@ def serialize_document(
                     b["type"],
                     b["body"],
                     attrs=b.get("attrs"),
-                    min_colons=b.get("min_colons", 3),
                 )
             )
 

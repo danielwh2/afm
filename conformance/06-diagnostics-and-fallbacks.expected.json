@@ -12,8 +12,7 @@
       "unlabeled-imperative",
       "expired-fact",
       "duplicate-rule-id",
-      "invalid-attr",
-      "unclosed-block"
+      "invalid-attr"
     ]
   }
 }

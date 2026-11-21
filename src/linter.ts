@@ -89,7 +89,7 @@ export function lintAfm(
             diagnostics.push({
               code: "unlabeled-imperative",
               severity: "warning",
-              message: `Imperative phrasing ("${match[1]}") in unmarked prose inside kind=${doc.frontmatter.kind}; wrap in :::rule if intentional or :::data if passive`,
+              message: `Imperative phrasing ("${match[1]}") in unmarked prose inside kind=${doc.frontmatter.kind}; wrap in > [!RULE] if intentional or > [!DATA] if passive`,
               file: seg.file,
               line: seg.startLine + i,
             });

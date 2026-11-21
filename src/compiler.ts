@@ -156,7 +156,7 @@ export function compileAfm(
 
         const level: RuleLevel = VALID_LEVELS.has(block.attrs.level as RuleLevel)
           ? (block.attrs.level as RuleLevel)
-          : "prefer";
+          : "must";
 
         const id = block.attrs.id;
         if (id) {

@@ -4,14 +4,11 @@ kind: rules
 author: repo
 ---
 
-:::rule id=audio-only authority=repo level=must scope="src/audio/**"
-Use Web Audio API only.
-:::
+> [!RULE] `src/audio/**` id=audio-only authority=repo level=must
+> Use Web Audio API only.
 
-:::rule id=ui-only authority=repo level=must scope="src/ui/**"
-Keep components accessible.
-:::
+> [!RULE] `src/ui/**` id=ui-only authority=repo level=must
+> Keep components accessible.
 
-:::rule id=review-only authority=repo level=must scope="phase:review"
-Verify zero runtime dependencies before approving.
-:::
+> [!RULE] `phase:review` id=review-only authority=repo level=must
+> Verify zero runtime dependencies before approving.

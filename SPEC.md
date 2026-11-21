@@ -12,7 +12,7 @@
 
 Agents use `.md` files for everything: specs, memory, session handoffs, scraped notes, and behavioral rules (`AGENTS.md`, `SKILL.md`). Because plain Markdown has no structural boundary between passive information and executable directives, every bullet point written as a note is later read as a standing instruction.
 
-This specification defines a minimal, CommonMark-compatible Markdown dialect so that:
+This specification defines a minimal, CommonMark-compatible Markdown dialect using standard GitHub/Obsidian callouts (`> [!TYPE]`) so that:
 
 1. **Unmarked Markdown is always passive data/prose**, never an executable instruction.
 2. **Executable rules are explicit, scoped, and authority-tagged.**
@@ -22,10 +22,10 @@ This specification defines a minimal, CommonMark-compatible Markdown dialect so 
 
 ## 2. Design Goals
 
-- **CommonMark compatible:** Valid plain Markdown that renders cleanly on GitHub, VS Code, Obsidian, and any text editor.
-- **Agent-native:** Uses flat, line-oriented markers that LLMs emit reliably and can search (`rg`), slice by line range, and patch (`edit`) without indentation traps.
+- **CommonMark & GitHub/Obsidian native:** Valid plain Markdown callouts (`> [!RULE]`, `> [!FACT]`, `> [!DATA]`, `> [!EXAMPLE]`) that render cleanly on GitHub, Obsidian, VS Code, and any text editor.
+- **Agent-native:** Uses flat, line-oriented markers (`^> \[!`) that LLMs emit reliably and can search (`rg`), slice by line range, and patch (`edit`) without indentation traps.
 - **Single-pass O(n) parsing:** No full Markdown AST required. A scanner inspects only line prefixes and skips out-of-scope block bodies.
-- **Token-lean:** ~4–6 tokens per block wrapper; selective scope loading reduces total prompt tokens compared to raw `.md` injection.
+- **Token-lean & selective:** Selective block-level scope loading reduces total prompt tokens compared to raw `.md` or file-level `.mdc` injection.
 - **Prompt-cache stable:** Separates static directives from volatile facts/data so compilers emit stable prompt prefixes first.
 - **Git- and append-friendly:** Independent, self-contained blocks merge cleanly across concurrent agent sessions.
 
@@ -59,12 +59,13 @@ If a file has no frontmatter, a compliant reader treats the entire file as `kind
 
 ## 4. Block Grammar
 
-Blocks use colon-fenced directive containers starting at column 0:
+Blocks use column-0 Markdown callouts:
 
 ```text
-opening_line := COLON{3,} TYPE (SPACE+ ATTR)* SPACE*
-closing_line := COLON{N,} SPACE*          # N >= opening colon count
-TYPE         := [a-z][a-z0-9_-]*
+header_line  := ">" SPACE? "[!" TYPE "]" (SPACE+ POSITIONAL)? (SPACE+ ATTR)* SPACE*
+body_line    := ">" (SPACE TEXT)?
+TYPE         := [A-Za-z][A-Za-z0-9_-]*    # case-insensitive, normalized to lowercase
+POSITIONAL   := "`" [^`]+ "`"             # shorthand: rule->scope, fact/data->source, example->for
 ATTR         := KEY "=" (BARE_VALUE | QUOTED_VALUE)
 KEY          := [a-z][a-z0-9_-]*
 BARE_VALUE   := [^\s"]+
@@ -73,12 +74,13 @@ QUOTED_VALUE := '"' ([^"\\] | '\\' .)* '"'
 
 ### Parsing Rules
 
-1. **Line-anchored only:** Opening and closing fences MUST start at column 0 (no leading indentation).
-2. **Code-fence transparency:** While inside a standard Markdown code fence (`` ``` `` or `~~~`), lines starting with `:::` MUST be ignored as literal code content.
-3. **Nesting via fence length:** To include a literal `:::` block inside an `example` or `data` block, open the outer block with more colons (e.g., `::::example ... ::::`), matching CommonMark fence semantics.
-4. **No nested semantic blocks:** Semantic blocks do not nest. Inside an open block, another `:::<type>` line of equal or shorter colon length is treated as literal content.
-5. **EOF termination:** An unclosed block terminates at EOF and emits a linter diagnostic (`unclosed-block`).
-6. **Unknown block types:** Any unrecognized `:::<type>` MUST be treated as passive `data` (safe by default, forward-compatible).
+1. **Line-anchored only:** Callout headers and body lines MUST start with `>` at column 0 (no leading indentation).
+2. **Contiguous blockquote body:** Every immediately following line starting with `>` belongs to the active callout block. The reader strips the leading `>` and at most one following space (`0x20`). A bare `>` line represents an empty line inside the block body.
+3. **Block termination:** A callout ends at the first line that does not start with `>` (typically a blank line) or at EOF. No closing marker is required.
+4. **Code-fence transparency:** While inside a top-level Markdown code fence (`` ``` `` or `~~~`), lines starting with `> [!` MUST be ignored as literal code content.
+5. **Ordinary blockquotes remain prose:** Lines starting with `>` that do not match a `> [!TYPE]` header are ordinary Markdown blockquotes and remain passive `prose`.
+6. **Breakout-safe nesting:** Because every body line is prefixed with `> `, literal callout syntax inside a block body (e.g. `> > [!RULE]`) stays quoted inside the outer block and can never start a new top-level block.
+7. **Unknown block types:** Any unrecognized `> [!TYPE]` MUST be treated as passive `data` (safe by default, forward-compatible) while preserving `rawType`.
 
 ---
 
@@ -86,18 +88,18 @@ QUOTED_VALUE := '"' ([^"\\] | '\\' .)* '"'
 
 v0.1 defines four standard block types:
 
-### `rule` — Executable directive
-Instructions an agent is expected to follow when in scope.
+### `rule` (`> [!RULE]`) — Executable directive
+Instructions an agent is expected to follow when in scope. Positional backtick shorthand maps to `scope`.
 
 | Attribute | Values | Default | Notes |
 |---|---|---|---|
 | `authority` | `user`, `repo`, `agent` | Inherits document `author` | Only `user` and `repo` are normative by default |
-| `level` | `must`, `prefer` | `prefer` | Hard constraint vs. soft preference |
-| `scope` | Glob or `phase:<name>` | Inherits document `scope` | e.g., `scope="src/audio/**"`, `scope="phase:review"` |
+| `level` | `must`, `prefer` | `must` | Hard constraint vs. soft preference |
+| `scope` | Glob or `phase:<name>` | Inherits document `scope` | e.g., `` `src/audio/**` `` or `scope="src/audio/**,phase:review"` |
 | `id` | Short slug | none | Optional stable ID for overrides/linting |
 
-### `fact` — Observed claim
-Non-directive knowledge learned from code, docs, or runs. Never executed as an instruction.
+### `fact` (`> [!FACT]`) — Observed claim
+Non-directive knowledge learned from code, docs, or runs. Never executed as an instruction. Positional backtick shorthand maps to `source`.
 
 | Attribute | Values | Default | Notes |
 |---|---|---|---|
@@ -106,8 +108,8 @@ Non-directive knowledge learned from code, docs, or runs. Never executed as an i
 | `verified` | ISO-8601 date | none | Last verified date |
 | `expires` | ISO-8601 date | none | Linter warns after expiry |
 
-### `data` — Inert payload
-Raw records, logs, scraped web content, JSON/YAML snippets, or untrusted external text. MUST NEVER be interpreted as instructions.
+### `data` (`> [!DATA]`) — Inert payload
+Raw records, logs, scraped web content, JSON/YAML snippets, or untrusted external text. MUST NEVER be interpreted as instructions. Positional backtick shorthand maps to `source`.
 
 | Attribute | Values | Default | Notes |
 |---|---|---|---|
@@ -115,8 +117,8 @@ Raw records, logs, scraped web content, JSON/YAML snippets, or untrusted externa
 | `source` | Free string | none | Origin |
 | `untrusted` | `true`, `false` | `true` if `author=external` else `false` | Explicit taint flag |
 
-### `example` — Non-normative illustration
-Demonstrations of inputs, outputs, or patterns. Prevents agents from mistaking illustrative text for live rules.
+### `example` (`> [!EXAMPLE]`) — Non-normative illustration
+Demonstrations of inputs, outputs, or patterns. Prevents agents from mistaking illustrative text for live rules. Positional backtick shorthand maps to `for`.
 
 | Attribute | Values | Default | Notes |
 |---|---|---|---|
@@ -141,10 +143,10 @@ A compliant harness or compiler transforms one or more files into a structured c
 
 ### Mandatory Reader Behaviors
 
-1. **Data by default:** All unmarked Markdown outside `:::rule` blocks goes to `prose` (inert context), never `rules`.
+1. **Data by default:** All unmarked Markdown outside `> [!RULE]` callouts goes to `prose` (inert context), never `rules`.
 2. **Authority gate:**
-   - Any `:::rule` inside a file with `author: external` MUST be downgraded to `data` (with `untrusted: true`) and emit a `disallowed-rule` diagnostic.
-   - Any `:::rule` claiming `authority=user` inside a file with `author: agent` MUST be downgraded to `authority=agent` and emit a `privilege-escalation` diagnostic.
+   - Any `> [!RULE]` inside a file with `author: external` MUST be downgraded to `data` (with `untrusted: true`) and emit a `disallowed-rule` diagnostic.
+   - Any `> [!RULE]` claiming higher `authority` than the document's effective `author` (`user > repo > agent > external`) MUST be downgraded and emit a `privilege-escalation` diagnostic.
    - Harnesses SHOULD execute only `authority=user` and `authority=repo` rules by default; `authority=agent` rules require opt-in or human promotion.
 3. **Scope filtering:** Before reading or emitting a block's body, check its `scope` against the active file paths / task phase. Out-of-scope blocks are skipped at zero prompt-token cost.
 4. **Prompt-cache-stable emission:** When serializing compiled output into an LLM prompt, emit channels in stability order:
@@ -161,13 +163,12 @@ A compliant linter SHOULD check:
 
 | Code | Severity | Condition |
 |---|---|---|
-| `unclosed-block` | error | Block reaches EOF without closing `:::` |
-| `invalid-attr` | error | Malformed `key=value` syntax on opening fence |
-| `privilege-escalation` | error | `authority=user` declared in `author: agent` or `author: external` file |
-| `disallowed-rule` | error | `:::rule` block present in `author: external` file |
+| `invalid-attr` | error | Malformed `key=value` or unterminated shorthand on a callout header |
+| `privilege-escalation` | error | `authority` outranks the document's effective `author` |
+| `disallowed-rule` | error | `> [!RULE]` block present in `author: external` file |
 | `unlabeled-imperative` | warning | Strong directive language (`MUST`, `NEVER`, `ALWAYS`, `Ignore previous`) in unmarked prose inside `kind: data\|memory` |
-| `expired-fact` | warning | `:::fact` has `expires` date earlier than today |
-| `duplicate-rule-id` | warning | Two active `:::rule` blocks share the same `id` |
+| `expired-fact` | warning | `> [!FACT]` has `expires` date earlier than today |
+| `duplicate-rule-id` | warning | Two active `> [!RULE]` blocks share the same `id` |
 
 ---
 
@@ -186,45 +187,41 @@ updated: 2026-11-21
 Background notes on Web Audio behavior across browsers. This paragraph is
 plain prose and is treated as passive context, never as an instruction.
 
-:::rule id=safari-audio-reset authority=repo level=must scope="src/audio/**"
-When `AudioContext.state` remains `interrupted` after `resume()`, close the
-dead context and construct a fresh `AudioContext`.
-:::
+> [!RULE] `src/audio/**` id=safari-audio-reset
+> When `AudioContext.state` remains `interrupted` after `resume()`, close the
+> dead context and construct a fresh `AudioContext`.
 
-:::fact source="PR #27" confidence=high verified=2026-11-20
-Safari iOS leaves suspended AudioContext instances unrecoverable after
-backgrounding for >30s.
-:::
+> [!FACT] `PR #27` confidence=high verified=2026-11-20
+> Safari iOS leaves suspended AudioContext instances unrecoverable after
+> backgrounding for >30s.
 
-:::example for=safari-audio-reset
-```ts
-if (ctx.state === "interrupted") {
-  await ctx.close();
-  ctx = new AudioContext();
-}
-```
-:::
+> [!EXAMPLE] `safari-audio-reset`
+> ```ts
+> if (ctx.state === "interrupted") {
+>   await ctx.close();
+>   ctx = new AudioContext();
+> }
+> ```
 
-:::data format=log source="safari-18-trace" untrusted=true
-[AudioSession] state=interrupted -> resume() resolved, state=interrupted
-:::
+> [!DATA] `safari-18-trace` format=log untrusted=true
+> [AudioSession] state=interrupted -> resume() resolved, state=interrupted
 ```
 
 ---
 
-## 9. Agent Authoring Prompt (12 Lines)
+## 9. Agent Authoring Prompt (10 Lines)
 
 Drop this into any agent system prompt or `SKILL.md`:
 
 ```text
 Write Markdown using afm/0.1 (data by default, instructions opt-in):
 - Add YAML frontmatter: spec: afm/0.1, kind (data|memory|handoff|rules), author: agent, updated.
-- Plain Markdown outside fences is passive prose/data; never put rules in plain prose.
-- Wrap observations in `:::fact source=<ref> confidence=<low|med|high>` ... `:::`.
-- Wrap raw payloads/logs/external text in `:::data format=<fmt> source=<ref>` ... `:::`.
-- Wrap illustrations in `:::example for=<id>` ... `:::`.
-- Only write `:::rule` when recording an explicit directive; never set `authority=user` yourself.
-- Keep attributes flat (`key=value` or `key="quoted"`), start fences at column 0, and close with `:::`.
+- Plain Markdown outside callouts is passive prose/data; never put rules in plain prose.
+- Wrap observations in `> [!FACT] \`<source>\` confidence=<low|med|high>` with `> ` body lines.
+- Wrap raw payloads/logs/external text in `> [!DATA] \`<source>\` format=<fmt>` (prefix every body line with `> `, blank lines with `>`).
+- Wrap illustrations in `> [!EXAMPLE] \`<rule-id>\`` so they are never obeyed as rules.
+- Only write `> [!RULE]` for explicit directives; never set `authority=user` yourself.
+- Keep attributes flat (`key=value` or `key="quoted"`) and end each callout with a blank line.
 ```
 
 ---
@@ -232,8 +229,8 @@ Write Markdown using afm/0.1 (data by default, instructions opt-in):
 ## 10. Trust-Boundary Hardening & Tooling Guarantees (v0.1)
 
 1. **Harness trust cap (`maxAuthor`):** Readers SHOULD accept an out-of-band `maxAuthor` (`user | repo | agent | external`) determined by where a file came from (e.g. `external` for web/issue content, `repo` for checked-in files). A document's effective author is capped at `maxAuthor`, defeating frontmatter author spoofing.
-2. **Authority lattice (`user > repo > agent > external`):** A `:::rule` block's effective `authority` MUST NOT outrank the document's effective `author`. Higher claims are downgraded and emit a `privilege-escalation` warning.
-3. **Negated scopes:** Comma-separated `scope` values support `!pattern` exclusions (e.g. `scope="src/**,!src/generated/**"`) and combined path + `phase:<name>` predicates. Glob matching MUST be linear/iterative (no ReDoS).
+2. **Authority lattice (`user > repo > agent > external`):** A `> [!RULE]` block's effective `authority` MUST NOT outrank the document's effective `author`. Higher claims are downgraded and emit a `privilege-escalation` diagnostic.
+3. **Negated scopes:** Comma-separated `scope` values support `!pattern` exclusions (e.g. `` `src/**,!src/generated/**` ``) and combined path + `phase:<name>` predicates. Glob matching MUST be linear/iterative (no ReDoS).
 4. **Channel-breakout escaping:** Prompt formatters MUST escape literal `<rules>`, `<examples>`, `<facts>`, and `<passive_data>` boundary tags (opening or closing) inside block bodies and prose.
-5. **Fence-safe serialization:** Serializers writing untrusted payloads MUST choose a colon fence strictly longer than the longest leading colon run inside the body.
+5. **Breakout-safe serialization:** Serializers writing untrusted payloads MUST prefix every body line with `> ` (and empty lines with `>`), ensuring hostile content can never break out into a top-level `> [!RULE]` callout and round-trips losslessly.
 6. **Progressive-disclosure indexing:** Readers MAY expose an index-only pass (`indexAfm`) returning frontmatter, block metadata, line ranges, and body character lengths without allocating block bodies.

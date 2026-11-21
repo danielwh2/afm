@@ -1,4 +1,4 @@
-"""Single-pass, zero-dependency parser and progressive indexer for AFM v0.1."""
+"""Single-pass, zero-dependency callout parser and progressive indexer for AFM v0.1."""
 
 from __future__ import annotations
 
@@ -176,8 +176,9 @@ def _parse_frontmatter(
     return fm, end_idx + 1
 
 
-def _parse_attrs(
+def _parse_header_meta(
     raw: str,
+    block_type: str,
     line_num: int,
     file: str | None,
     diagnostics: list[AfmDiagnostic],
@@ -186,6 +187,27 @@ def _parse_attrs(
     n = len(raw)
     i = 0
 
+    while i < n and raw[i] in (" ", "\t"):
+        i += 1
+
+    positional: str | None = None
+    if i < n and raw[i] == "`":
+        close = raw.find("`", i + 1)
+        if close != -1:
+            positional = raw[i + 1 : close]
+            i = close + 1
+        else:
+            diagnostics.append(
+                AfmDiagnostic(
+                    code="invalid-attr",
+                    severity="error",
+                    message=f'Unterminated backtick shorthand near "{raw[i:].strip()}"',
+                    file=file,
+                    line=line_num,
+                )
+            )
+            i = n
+
     while i < n:
         while i < n and raw[i] in (" ", "\t"):
             i += 1
@@ -193,16 +215,20 @@ def _parse_attrs(
             break
 
         key_start = i
-        while i < n and raw[i] not in ("=", " ", "\t"):
+        while i < n and (
+            ("a" <= raw[i] <= "z")
+            or ("0" <= raw[i] <= "9")
+            or raw[i] in ("_", "-")
+        ):
             i += 1
         key = raw[key_start:i]
 
-        if i >= n or raw[i] != "=":
+        if not key or i >= n or raw[i] != "=":
             diagnostics.append(
                 AfmDiagnostic(
                     code="invalid-attr",
-                    severity="warning",
-                    message=f'Malformed attribute token "{key}" (expected key=value)',
+                    severity="error",
+                    message=f'Malformed attribute near "{raw[key_start:].strip()}"',
                     file=file,
                     line=line_num,
                 )
@@ -212,18 +238,19 @@ def _parse_attrs(
             continue
 
         i += 1  # skip '='
-        if not key or not all(c.isalnum() or c in ("_", "-") for c in key):
+        if i >= n:
             diagnostics.append(
                 AfmDiagnostic(
                     code="invalid-attr",
-                    severity="warning",
-                    message=f'Invalid attribute name "{key}"',
+                    severity="error",
+                    message=f'Missing value for attribute "{key}"',
                     file=file,
                     line=line_num,
                 )
             )
+            break
 
-        if i < n and raw[i] == '"':
+        if raw[i] == '"':
             i += 1
             buf: list[str] = []
             closed = False
@@ -243,7 +270,7 @@ def _parse_attrs(
                 diagnostics.append(
                     AfmDiagnostic(
                         code="invalid-attr",
-                        severity="warning",
+                        severity="error",
                         message=f'Unterminated quoted value for attribute "{key}"',
                         file=file,
                         line=line_num,
@@ -254,14 +281,31 @@ def _parse_attrs(
             val_start = i
             while i < n and raw[i] not in (" ", "\t"):
                 i += 1
-            attrs[key] = raw[val_start:i]
+            val = raw[val_start:i]
+            if not val or '"' in val:
+                diagnostics.append(
+                    AfmDiagnostic(
+                        code="invalid-attr",
+                        severity="error",
+                        message=f'Invalid bare value for attribute "{key}"',
+                        file=file,
+                        line=line_num,
+                    )
+                )
+            attrs[key] = val
+
+    if positional is not None:
+        if block_type == "rule" and "scope" not in attrs:
+            attrs["scope"] = positional
+        elif block_type in ("fact", "data") and "source" not in attrs:
+            attrs["source"] = positional
+        elif block_type == "example" and "for" not in attrs:
+            attrs["for"] = positional
 
     return attrs
 
 
-def _update_code_fence(
-    line: str, state: list[Any]
-) -> None:
+def _update_code_fence(line: str, state: list[Any]) -> None:
     """Tracks Markdown fenced code blocks (``` and ~~~) with < 4 leading spaces."""
     stripped = line.lstrip(" ")
     if len(line) - len(stripped) >= 4:
@@ -284,33 +328,36 @@ def _update_code_fence(
         state[2] = 0
 
 
-def _match_open_fence(line: str) -> tuple[int, str, str] | None:
-    if not line.startswith(":::"):
+def _match_callout_header(line: str) -> tuple[str, str, str] | None:
+    if not line.startswith(">"):
         return None
-    colons = 0
+    i = 1
     n = len(line)
-    while colons < n and line[colons] == ":":
-        colons += 1
-    rest = line[colons:]
-    if not rest or rest[0] in (" ", "\t"):
+    while i < n and line[i] in (" ", "\t"):
+        i += 1
+    if i + 2 >= n or line[i] != "[" or line[i + 1] != "!":
         return None
-    end_type = 0
-    while end_type < len(rest) and rest[end_type] not in (" ", "\t"):
-        end_type += 1
-    raw_type = rest[:end_type]
-    if not (raw_type[0].isalpha() and all(c.isalnum() or c in ("-", "_") for c in raw_type)):
+    i += 2
+    type_start = i
+    if not line[i].isalpha():
         return None
-    return colons, raw_type, rest[end_type:]
+    i += 1
+    while i < n and (line[i].isalnum() or line[i] in ("_", "-")):
+        i += 1
+    if i >= n or line[i] != "]":
+        return None
+    raw_type = line[type_start:i].lower()
+    i += 1
+    if i < n and line[i] not in (" ", "\t"):
+        return None
+    resolved_type = raw_type if raw_type in KNOWN_BLOCK_TYPES else "data"
+    return raw_type, resolved_type, line[i:]
 
 
-def _is_close_fence(line: str, open_colons: int) -> bool:
-    if not line.startswith(":::"):
-        return False
-    colons = 0
-    n = len(line)
-    while colons < n and line[colons] == ":":
-        colons += 1
-    return colons >= open_colons and line[colons:].strip() == ""
+def _strip_callout_prefix(line: str) -> str:
+    if len(line) <= 1:
+        return ""
+    return line[2:] if line[1] == " " else line[1:]
 
 
 def _normalize_lines(text: str) -> list[str]:
@@ -341,11 +388,11 @@ def parse_afm(
     prose_start = -1
 
     in_block = False
-    open_colons = 0
     block_type = "data"
     block_raw_type = ""
     block_attrs: dict[str, str] = {}
     block_start = 0
+    block_end = 0
     block_skip = False
     block_buf: list[str] = []
 
@@ -368,76 +415,69 @@ def parse_afm(
             prose_buf.clear()
         prose_start = -1
 
-    for idx in range(start_idx, len(lines)):
-        line = lines[idx]
-        line_num = idx + 1
-
-        _update_code_fence(line, code_fence)
-
+    def flush_block() -> None:
+        nonlocal in_block, block_skip
         if not in_block:
-            if not code_fence[0]:
-                opened = _match_open_fence(line)
-                if opened is not None:
-                    flush_prose(line_num - 1)
-                    open_colons, block_raw_type, attr_str = opened
-                    block_type = block_raw_type if block_raw_type in KNOWN_BLOCK_TYPES else "data"
-                    block_attrs = _parse_attrs(attr_str, line_num, file, diagnostics)
-                    block_start = line_num
-                    eff_scope = block_attrs.get("scope") or fm.scope
-                    block_skip = has_scope_filter and not matches_scope(
-                        eff_scope, active_paths, active_phase
-                    )
-                    block_buf.clear()
-                    in_block = True
-                    continue
-
-            if prose_start == -1 and line.strip():
-                prose_start = line_num
-            if prose_start != -1:
-                prose_buf.append(line)
-        else:
-            if not code_fence[0] and _is_close_fence(line, open_colons):
-                if block_skip:
-                    skipped_blocks += 1
-                else:
-                    blocks.append(
-                        AfmBlock(
-                            type=block_type,
-                            raw_type=block_raw_type,
-                            attrs=block_attrs,
-                            body="\n".join(block_buf),
-                            start_line=block_start,
-                            end_line=line_num,
-                            file=file,
-                        )
-                    )
-                in_block = False
-                block_buf.clear()
-            elif not block_skip:
-                block_buf.append(line)
-
-    if in_block:
-        diagnostics.append(
-            AfmDiagnostic(
-                code="unclosed-block",
-                severity="error",
-                message=f'Unclosed :::{block_raw_type} block starting at line {block_start}',
-                file=file,
-                line=block_start,
-            )
-        )
+            return
         if not block_skip:
             blocks.append(
                 AfmBlock(
                     type=block_type,
                     raw_type=block_raw_type,
                     attrs=block_attrs,
-                    body="\n".join(block_buf),
+                    body="\n".join(block_buf).strip(),
                     start_line=block_start,
-                    end_line=len(lines),
+                    end_line=block_end,
                     file=file,
                 )
             )
+        in_block = False
+        block_skip = False
+        block_buf.clear()
+
+    for idx in range(start_idx, len(lines)):
+        line = lines[idx]
+        line_num = idx + 1
+
+        if in_block:
+            if line.startswith(">"):
+                block_end = line_num
+                if not block_skip:
+                    block_buf.append(_strip_callout_prefix(line))
+                continue
+            flush_block()
+
+        _update_code_fence(line, code_fence)
+
+        if not code_fence[0] and line.startswith(">"):
+            header = _match_callout_header(line)
+            if header is not None:
+                flush_prose(line_num - 1)
+                block_raw_type, block_type, meta_str = header
+                block_attrs = (
+                    _parse_header_meta(meta_str, block_type, line_num, file, diagnostics)
+                    if meta_str
+                    else {}
+                )
+                block_start = line_num
+                block_end = line_num
+                eff_scope = block_attrs.get("scope") or fm.scope
+                block_skip = has_scope_filter and not matches_scope(
+                    eff_scope, active_paths, active_phase
+                )
+                if block_skip:
+                    skipped_blocks += 1
+                block_buf.clear()
+                in_block = True
+                continue
+
+        if prose_start == -1 and line.strip():
+            prose_start = line_num
+        if prose_start != -1:
+            prose_buf.append(line)
+
+    if in_block:
+        flush_block()
     else:
         flush_prose(len(lines))
 
@@ -466,55 +506,58 @@ def index_afm(
     diag_sink: list[AfmDiagnostic] = []
 
     in_block = False
-    open_colons = 0
-    block_type = "data"
-    block_raw_type = ""
-    block_attrs: dict[str, str] = {}
-    block_start = 0
-    body_chars = 0
-    body_lines = 0
+    current: AfmIndexBlock | None = None
     code_fence: list[Any] = [False, "", 0]
 
     for idx in range(start_idx, len(lines)):
         line = lines[idx]
         line_num = idx + 1
-        _update_code_fence(line, code_fence)
 
-        if not in_block:
-            if not code_fence[0]:
-                opened = _match_open_fence(line)
-                if opened is not None:
-                    open_colons, block_raw_type, attr_str = opened
-                    block_type = block_raw_type if block_raw_type in KNOWN_BLOCK_TYPES else "data"
-                    block_attrs = _parse_attrs(attr_str, line_num, file, diag_sink)
-                    block_start = line_num
-                    body_chars = 0
-                    body_lines = 0
-                    in_block = True
-        else:
-            if not code_fence[0] and _is_close_fence(line, open_colons):
-                total_chars = body_chars + max(0, body_lines - 1)
-                blocks.append(
-                    AfmIndexBlock(
-                        type=block_type,
-                        raw_type=block_raw_type,
-                        id=block_attrs.get("id"),
-                        authority=block_attrs.get("authority"),
-                        level=block_attrs.get("level"),
-                        scope=block_attrs.get("scope") or fm.scope,
-                        source=block_attrs.get("source"),
-                        confidence=block_attrs.get("confidence"),
-                        expires=block_attrs.get("expires"),
-                        for_rule=block_attrs.get("for"),
-                        start_line=block_start,
-                        end_line=line_num,
-                        body_chars=total_chars,
-                    )
-                )
-                in_block = False
-            else:
-                body_chars += len(line)
-                body_lines += 1
+        if in_block and current is not None:
+            if line.startswith(">"):
+                current.end_line = line_num
+                prefix_len = 2 if len(line) >= 2 and line[1] == " " else 1
+                current.body_chars += max(0, len(line) - prefix_len) + 1
+                continue
+            if current.body_chars > 0:
+                current.body_chars -= 1
+            blocks.append(current)
+            current = None
+            in_block = False
+
+        _update_code_fence(line, code_fence)
+        if code_fence[0] or not line.startswith(">"):
+            continue
+
+        header = _match_callout_header(line)
+        if header is not None:
+            raw_type, resolved_type, meta_str = header
+            attrs = (
+                _parse_header_meta(meta_str, resolved_type, line_num, file, diag_sink)
+                if meta_str
+                else {}
+            )
+            in_block = True
+            current = AfmIndexBlock(
+                type=resolved_type,
+                raw_type=raw_type,
+                id=attrs.get("id"),
+                authority=attrs.get("authority"),
+                level=attrs.get("level"),
+                scope=attrs.get("scope") or fm.scope,
+                source=attrs.get("source"),
+                confidence=attrs.get("confidence"),
+                expires=attrs.get("expires"),
+                for_rule=attrs.get("for"),
+                start_line=line_num,
+                end_line=line_num,
+                body_chars=0,
+            )
+
+    if in_block and current is not None:
+        if current.body_chars > 0:
+            current.body_chars -= 1
+        blocks.append(current)
 
     return AfmIndex(
         file=file,

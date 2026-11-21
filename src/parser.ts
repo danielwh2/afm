@@ -39,10 +39,12 @@ export function capAuthor(
 }
 
 /**
- * Parses flat space-separated key=value or key="quoted value" attributes.
+ * Parses optional leading backtick shorthand (e.g. `` `src/audio/**` ``)
+ * followed by flat space-separated key=value or key="quoted value" attributes.
  */
-function parseAttributes(
+function parseHeaderMeta(
   raw: string,
+  blockType: BlockType,
   line: number,
   file: string | undefined,
   diagnostics: AfmDiagnostic[],
@@ -50,6 +52,27 @@ function parseAttributes(
   const attrs: Record<string, string> = {};
   const len = raw.length;
   let i = 0;
+
+  while (i < len && (raw.charCodeAt(i) === 32 || raw.charCodeAt(i) === 9)) i++;
+
+  // Optional positional backtick shorthand: `value`
+  let positional: string | undefined;
+  if (i < len && raw.charCodeAt(i) === 96) {
+    const close = raw.indexOf("`", i + 1);
+    if (close !== -1) {
+      positional = raw.slice(i + 1, close);
+      i = close + 1;
+    } else {
+      diagnostics.push({
+        code: "invalid-attr",
+        severity: "error",
+        message: `Unterminated backtick shorthand near "${raw.slice(i).trim()}"`,
+        file,
+        line,
+      });
+      i = len;
+    }
+  }
 
   while (i < len) {
     while (i < len && (raw.charCodeAt(i) === 32 || raw.charCodeAt(i) === 9)) i++;
@@ -138,7 +161,82 @@ function parseAttributes(
     }
   }
 
+  if (positional !== undefined) {
+    if (blockType === "rule" && attrs.scope === undefined) {
+      attrs.scope = positional;
+    } else if (
+      (blockType === "fact" || blockType === "data") &&
+      attrs.source === undefined
+    ) {
+      attrs.source = positional;
+    } else if (blockType === "example" && attrs.for === undefined) {
+      attrs.for = positional;
+    }
+  }
+
   return attrs;
+}
+
+/**
+ * Matches a column-0 AFM callout opening line:
+ *   > [!TYPE] [`shorthand`] [key=value ...]
+ * Returns null if the line is a regular blockquote or not a callout header.
+ */
+function matchCalloutHeader(
+  line: string,
+): { rawType: string; resolvedType: BlockType; metaRaw: string } | null {
+  if (line.charCodeAt(0) !== 62) return null; // '>'
+  let i = 1;
+  while (i < line.length && (line.charCodeAt(i) === 32 || line.charCodeAt(i) === 9)) {
+    i++;
+  }
+  if (line.charCodeAt(i) !== 91 || line.charCodeAt(i + 1) !== 33) return null; // '[!'
+  i += 2;
+
+  const typeStart = i;
+  const first = line.charCodeAt(i);
+  const isAlpha =
+    (first >= 65 && first <= 90) || (first >= 97 && first <= 122);
+  if (!isAlpha) return null;
+  i++;
+
+  while (i < line.length) {
+    const c = line.charCodeAt(i);
+    if (
+      (c >= 65 && c <= 90) ||
+      (c >= 97 && c <= 122) ||
+      (c >= 48 && c <= 57) ||
+      c === 95 ||
+      c === 45
+    ) {
+      i++;
+    } else {
+      break;
+    }
+  }
+
+  if (line.charCodeAt(i) !== 93) return null; // ']'
+  const rawType = line.slice(typeStart, i).toLowerCase();
+  i++; // consume ']'
+
+  if (i < line.length) {
+    const after = line.charCodeAt(i);
+    if (after !== 32 && after !== 9) return null;
+  }
+
+  const resolvedType: BlockType = VALID_TYPES.has(rawType as BlockType)
+    ? (rawType as BlockType)
+    : "data";
+
+  return { rawType, resolvedType, metaRaw: line.slice(i) };
+}
+
+/**
+ * Strips one leading `>` and at most one following space from a callout body line.
+ */
+function stripCalloutPrefix(line: string): string {
+  if (line.length <= 1) return "";
+  return line.charCodeAt(1) === 32 ? line.slice(2) : line.slice(1);
 }
 
 function unquoteYamlScalar(raw: string): string {
@@ -150,7 +248,6 @@ function unquoteYamlScalar(raw: string): string {
     if (trimmed.startsWith("'") && trimmed.endsWith("'")) {
       return trimmed.slice(1, -1).replace(/''/g, "'");
     }
-    // Inline YAML array: ["src/a/**", "src/b/**"] -> comma-joined string
     if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
       const inner = trimmed.slice(1, -1);
       return inner
@@ -162,12 +259,6 @@ function unquoteYamlScalar(raw: string): string {
   }
   const hashIdx = trimmed.indexOf(" #");
   return (hashIdx >= 0 ? trimmed.slice(0, hashIdx) : trimmed).trim();
-}
-
-function countLeadingChar(line: string, code: number): number {
-  let n = 0;
-  while (n < line.length && line.charCodeAt(n) === code) n++;
-  return n;
 }
 
 function isOnlySpaces(line: string, from: number): boolean {
@@ -190,7 +281,6 @@ function updateCodeFenceState(line: string, state: FenceState): void {
 
   let leadSpaces = 0;
   while (leadSpaces < 4 && line.charCodeAt(leadSpaces) === 32) leadSpaces++;
-  // Per CommonMark, 4+ leading spaces is an indented code block, not a fenced code block
   if (leadSpaces >= 4) return;
 
   const ch = line.charCodeAt(leadSpaces);
@@ -305,7 +395,7 @@ function parseFrontmatterSection(
 }
 
 /**
- * Single-pass O(n) scanner for Agent-Flavored Markdown (afm/0.1).
+ * Single-pass O(n) scanner for Agent-Flavored Markdown (afm/0.1) callout syntax.
  * Uses indexOf('\n') without splitting the entire file into an array.
  */
 export function parseAfm(input: string, options: ParseOptions = {}): AfmDocument {
@@ -331,13 +421,13 @@ export function parseAfm(input: string, options: ParseOptions = {}): AfmDocument
   };
 
   let inBlock = false;
-  let blockColonCount = 0;
   let blockType: BlockType = "data";
   let blockRawType = "";
   let blockAttrs: Record<string, string> = {};
   let blockStartLine = 0;
+  let blockEndLine = 0;
   let blockSkipped = false;
-  let blockBodyStart = 0;
+  let blockBodyLines: string[] = [];
 
   let proseStartLine = 0;
   let proseStartPos = -1;
@@ -362,6 +452,24 @@ export function parseAfm(input: string, options: ParseOptions = {}): AfmDocument
     proseStartLine = 0;
   };
 
+  const flushBlock = () => {
+    if (!inBlock) return;
+    if (!blockSkipped) {
+      blocks.push({
+        type: blockType,
+        rawType: blockRawType,
+        attrs: blockAttrs,
+        body: blockBodyLines.join("\n").trim(),
+        startLine: blockStartLine,
+        endLine: blockEndLine,
+        file,
+      });
+    }
+    inBlock = false;
+    blockSkipped = false;
+    blockBodyLines = [];
+  };
+
   const hasScopeFilter =
     options.activePaths !== undefined || options.activePhase !== undefined;
 
@@ -376,137 +484,85 @@ export function parseAfm(input: string, options: ParseOptions = {}): AfmDocument
       lineEnd > lineStart && input.charCodeAt(lineEnd - 1) === 13
         ? lineEnd - 1
         : lineEnd;
-    const line = input.slice(lineStart, cleanEnd);
 
-    updateCodeFenceState(line, fenceState);
+    const c0 = lineStart < cleanEnd ? input.charCodeAt(lineStart) : 0;
+
+    if (inBlock) {
+      if (c0 === 62) {
+        blockEndLine = lineNum;
+        if (!blockSkipped) {
+          const bodyStart =
+            lineStart + 1 < cleanEnd && input.charCodeAt(lineStart + 1) === 32
+              ? lineStart + 2
+              : lineStart + 1;
+          blockBodyLines.push(input.slice(bodyStart, cleanEnd));
+        }
+        continue;
+      }
+      flushBlock();
+    }
+
+    if (c0 === 96 || c0 === 126 || c0 === 32) {
+      updateCodeFenceState(input.slice(lineStart, cleanEnd), fenceState);
+    }
 
     if (fenceState.inCodeFence) {
-      if (!inBlock) {
-        if (proseStartPos === -1) {
-          proseStartPos = lineStart;
-          proseStartLine = lineNum;
-        }
-        proseEndPos = cleanEnd;
-      }
-      continue;
-    }
-
-    // Fast prefix check: column-0 ':' (charCode 58)
-    if (line.charCodeAt(0) === 58) {
-      const colons = countLeadingChar(line, 58);
-      if (colons >= 3) {
-        if (inBlock) {
-          if (colons >= blockColonCount && isOnlySpaces(line, colons)) {
-            if (!blockSkipped) {
-              const rawBody = input.slice(blockBodyStart, lineStart);
-              const body = rawBody.includes("\r")
-                ? rawBody.replace(/\r\n?/g, "\n").trim()
-                : rawBody.trim();
-              blocks.push({
-                type: blockType,
-                rawType: blockRawType,
-                attrs: blockAttrs,
-                body,
-                startLine: blockStartLine,
-                endLine: lineNum,
-                file,
-              });
-            }
-            inBlock = false;
-            blockSkipped = false;
-            continue;
-          }
-          continue;
-        }
-
-        // Potential opening fence: ^:{3,}[a-z][a-z0-9_-]*( attrs)?
-        let typeEnd = colons;
-        const typeStartChar = line.charCodeAt(typeEnd);
-        if (typeStartChar >= 97 && typeStartChar <= 122) {
-          typeEnd++;
-          while (typeEnd < line.length) {
-            const c = line.charCodeAt(typeEnd);
-            if (
-              (c >= 97 && c <= 122) ||
-              (c >= 48 && c <= 57) ||
-              c === 95 ||
-              c === 45
-            ) {
-              typeEnd++;
-            } else {
-              break;
-            }
-          }
-          const nextCh = line.charCodeAt(typeEnd);
-          if (typeEnd === line.length || nextCh === 32 || nextCh === 9) {
-            flushProse(lineNum - 1);
-            const rawType = line.slice(colons, typeEnd);
-            const resolvedType: BlockType = VALID_TYPES.has(rawType as BlockType)
-              ? (rawType as BlockType)
-              : "data";
-            const attrRaw = line.slice(typeEnd);
-            const attrs =
-              attrRaw.length > 0
-                ? parseAttributes(attrRaw, lineNum, file, diagnostics)
-                : {};
-
-            inBlock = true;
-            blockColonCount = colons;
-            blockType = resolvedType;
-            blockRawType = rawType;
-            blockAttrs = attrs;
-            blockStartLine = lineNum;
-            blockBodyStart = pos;
-
-            if (hasScopeFilter) {
-              const effectiveScope = attrs.scope ?? frontmatter.scope;
-              blockSkipped = !matchesScope(
-                effectiveScope,
-                options.activePaths,
-                options.activePhase,
-              );
-              if (blockSkipped) skippedBlocks++;
-            } else {
-              blockSkipped = false;
-            }
-            continue;
-          }
-        }
-      }
-    }
-
-    if (!inBlock) {
       if (proseStartPos === -1) {
         proseStartPos = lineStart;
         proseStartLine = lineNum;
       }
       proseEndPos = cleanEnd;
+      continue;
     }
+
+    if (c0 === 62) {
+      const line = input.slice(lineStart, cleanEnd);
+      const header = matchCalloutHeader(line);
+      if (header) {
+        flushProse(lineNum - 1);
+        const attrs =
+          header.metaRaw.length > 0
+            ? parseHeaderMeta(
+                header.metaRaw,
+                header.resolvedType,
+                lineNum,
+                file,
+                diagnostics,
+              )
+            : {};
+
+        inBlock = true;
+        blockType = header.resolvedType;
+        blockRawType = header.rawType;
+        blockAttrs = attrs;
+        blockStartLine = lineNum;
+        blockEndLine = lineNum;
+        blockBodyLines = [];
+
+        if (hasScopeFilter) {
+          const effectiveScope = attrs.scope ?? frontmatter.scope;
+          blockSkipped = !matchesScope(
+            effectiveScope,
+            options.activePaths,
+            options.activePhase,
+          );
+          if (blockSkipped) skippedBlocks++;
+        } else {
+          blockSkipped = false;
+        }
+        continue;
+      }
+    }
+
+    if (proseStartPos === -1) {
+      proseStartPos = lineStart;
+      proseStartLine = lineNum;
+    }
+    proseEndPos = cleanEnd;
   }
 
   if (inBlock) {
-    diagnostics.push({
-      code: "unclosed-block",
-      severity: "error",
-      message: `Unclosed ":::${blockRawType}" block opened at line ${blockStartLine}`,
-      file,
-      line: blockStartLine,
-    });
-    if (!blockSkipped) {
-      const rawBody = input.slice(blockBodyStart, len);
-      const body = rawBody.includes("\r")
-        ? rawBody.replace(/\r\n?/g, "\n").trim()
-        : rawBody.trim();
-      blocks.push({
-        type: blockType,
-        rawType: blockRawType,
-        attrs: blockAttrs,
-        body,
-        startLine: blockStartLine,
-        endLine: lineNum,
-        file,
-      });
-    }
+    flushBlock();
   } else {
     flushProse(lineNum);
   }
@@ -542,9 +598,7 @@ export function indexAfm(
   };
 
   let inBlock = false;
-  let blockColonCount = 0;
   let current: AfmIndexBlock | null = null;
-  let blockBodyStart = 0;
 
   while (pos < len) {
     const lineStart = pos;
@@ -558,9 +612,25 @@ export function indexAfm(
         ? lineEnd - 1
         : lineEnd;
 
-    // Ultra-fast skip: if not a fence char (` ~ : space), skip slicing completely!
     const c0 = lineStart < cleanEnd ? input.charCodeAt(lineStart) : 0;
-    if (c0 !== 58 && c0 !== 96 && c0 !== 126 && c0 !== 32) {
+
+    if (inBlock && current) {
+      if (c0 === 62) {
+        current.endLine = lineNum;
+        const lineLen = cleanEnd - lineStart;
+        const prefixLen =
+          lineLen >= 2 && input.charCodeAt(lineStart + 1) === 32 ? 2 : 1;
+        current.bodyChars += Math.max(0, lineLen - prefixLen) + 1;
+        continue;
+      }
+      if (current.bodyChars > 0) current.bodyChars--;
+      blocks.push(current);
+      current = null;
+      inBlock = false;
+    }
+
+    // Ultra-fast skip: if not a callout '>' or code fence (` ~ space), skip slicing
+    if (c0 !== 62 && c0 !== 96 && c0 !== 126 && c0 !== 32) {
       continue;
     }
 
@@ -568,75 +638,41 @@ export function indexAfm(
     updateCodeFenceState(line, fenceState);
     if (fenceState.inCodeFence) continue;
 
-    if (c0 === 58) {
-      const colons = countLeadingChar(line, 58);
-      if (colons >= 3) {
-        if (inBlock && current) {
-          if (colons >= blockColonCount && isOnlySpaces(line, colons)) {
-            current.endLine = lineNum;
-            current.bodyChars = Math.max(0, lineStart - blockBodyStart);
-            blocks.push(current);
-            current = null;
-            inBlock = false;
-          }
-          continue;
-        }
-
-        let typeEnd = colons;
-        const typeStartChar = line.charCodeAt(typeEnd);
-        if (typeStartChar >= 97 && typeStartChar <= 122) {
-          typeEnd++;
-          while (typeEnd < line.length) {
-            const c = line.charCodeAt(typeEnd);
-            if (
-              (c >= 97 && c <= 122) ||
-              (c >= 48 && c <= 57) ||
-              c === 95 ||
-              c === 45
-            ) {
-              typeEnd++;
-            } else {
-              break;
-            }
-          }
-          const nextCh = line.charCodeAt(typeEnd);
-          if (typeEnd === line.length || nextCh === 32 || nextCh === 9) {
-            const rawType = line.slice(colons, typeEnd);
-            const type: BlockType = VALID_TYPES.has(rawType as BlockType)
-              ? (rawType as BlockType)
-              : "data";
-            const attrRaw = line.slice(typeEnd);
-            const attrs =
-              attrRaw.length > 0
-                ? parseAttributes(attrRaw, lineNum, file, diagnosticsSink)
-                : {};
-            inBlock = true;
-            blockColonCount = colons;
-            blockBodyStart = pos;
-            current = {
-              type,
-              rawType,
-              id: attrs.id,
-              authority: attrs.authority,
-              level: attrs.level,
-              scope: attrs.scope ?? frontmatter.scope,
-              source: attrs.source,
-              confidence: attrs.confidence,
-              expires: attrs.expires,
-              for: attrs.for,
-              startLine: lineNum,
-              endLine: lineNum,
-              bodyChars: 0,
-            };
-          }
-        }
+    if (c0 === 62) {
+      const header = matchCalloutHeader(line);
+      if (header) {
+        const attrs =
+          header.metaRaw.length > 0
+            ? parseHeaderMeta(
+                header.metaRaw,
+                header.resolvedType,
+                lineNum,
+                file,
+                diagnosticsSink,
+              )
+            : {};
+        inBlock = true;
+        current = {
+          type: header.resolvedType,
+          rawType: header.rawType,
+          id: attrs.id,
+          authority: attrs.authority,
+          level: attrs.level,
+          scope: attrs.scope ?? frontmatter.scope,
+          source: attrs.source,
+          confidence: attrs.confidence,
+          expires: attrs.expires,
+          for: attrs.for,
+          startLine: lineNum,
+          endLine: lineNum,
+          bodyChars: 0,
+        };
       }
     }
   }
 
   if (inBlock && current) {
-    current.endLine = lineNum;
-    current.bodyChars = Math.max(0, len - blockBodyStart);
+    if (current.bodyChars > 0) current.bodyChars--;
     blocks.push(current);
   }
 

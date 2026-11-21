@@ -26,7 +26,7 @@ from .parser import (
     index_afm,
     parse_afm,
 )
-from .serializer import append_block, min_safe_colons, serialize_block, serialize_document
+from .serializer import append_block, serialize_block, serialize_document
 
 __all__ = [
     "AfmBlock",
@@ -51,7 +51,6 @@ __all__ = [
     "lint_afm",
     "match_glob",
     "matches_scope",
-    "min_safe_colons",
     "parse_afm",
     "serialize_block",
     "serialize_document",
