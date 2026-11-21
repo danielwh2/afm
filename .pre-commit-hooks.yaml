@@ -1,0 +1,7 @@
+- id: afm-lint
+  name: Lint Agent-Flavored Markdown (afm/0.1)
+  description: Validates AFM files for privilege escalation, disallowed rules, expired facts, and unlabeled imperatives.
+  entry: afm-py lint --max-author repo
+  language: python
+  files: \.(md|afm)$
+  pass_filenames: true

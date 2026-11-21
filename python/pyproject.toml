@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "afm-md"
+version = "0.1.0"
+description = "Zero-dependency Python reference implementation of Agent-Flavored Markdown (afm/0.1)"
+readme = "../README.md"
+requires-python = ">=3.10"
+license = {text = "MIT"}
+dependencies = []
+
+[project.scripts]
+afm-py = "afm_md.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["afm_md*"]

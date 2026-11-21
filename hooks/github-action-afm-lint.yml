@@ -1,0 +1,21 @@
+# Drop-in GitHub Action: copy to .github/workflows/afm-lint.yml in your repo.
+# Catches privilege escalation, disallowed rules in external/data docs,
+# expired facts, and unlabeled imperatives in agent memory files.
+name: AFM Lint
+
+on:
+  pull_request:
+    paths:
+      - "**/*.md"
+      - "**/*.afm"
+
+jobs:
+  afm-lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Lint agent Markdown files
+        run: npx afm-md lint AGENTS.md docs/memory/ --max-author repo

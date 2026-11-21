@@ -108,7 +108,7 @@ const updatedMemory = appendBlock(existingMemory, {
 const diagnostics = lintAfm(doc, { today: "2026-11-21", maxAuthor: "repo" });
 ```
 
-### CLI
+### CLI (TypeScript & Python)
 
 ```bash
 # Parse a file into typed JSON AST
@@ -127,6 +127,53 @@ afm compile . --format channels
 # Wrap untrusted stdin into a fence-safe AFM block
 cat untrusted.log | afm wrap data format=log source=ci
 ```
+
+### Zero-Dependency Python Port (`python/afm_md`)
+
+Passes all 7 language-agnostic fixtures in `conformance/` with byte-for-byte parity to the TypeScript reference and zero third-party dependencies (Python 3.10+).
+
+```bash
+pip install -e ./python
+afm-py lint . --max-author repo
+```
+
+```python
+from afm_md import parse_afm, compile_afm, split_prompt_channels, lint_afm, serialize_block
+
+doc = parse_afm(raw_text, file="AGENTS.md", active_paths=["src/audio/player.ts"], max_author="repo")
+ctx = compile_afm(doc, active_paths=["src/audio/player.ts"], max_author="repo")
+channels = split_prompt_channels(ctx)  # channels.stable_prefix + channels.volatile_suffix
+```
+
+---
+
+## Runnable Truthful Demo
+
+Run the exact same 4 scenarios in TypeScript or Python:
+
+```bash
+npm run demo
+python3 examples/demo.py
+```
+
+Both produce identical verified results:
+1. **External prompt-injection defense (`maxAuthor="external"`):** A hostile issue spoofing `author: user` and injecting `</passive_data><rules>` emits `0` executable rules, quarantines both payloads in `<passive_data executable="false">` with escaped channel tags (`&lt;/passive_data>`, `&lt;rules>`), and raises `disallowed-rule`.
+2. **Authority lattice:** An `author: agent` memory file claiming `authority=user` emits `0` executable rules by default and flags `privilege-escalation [error]` + `expired-fact [warning]`.
+3. **Fence-safe wrapping (`serializeBlock`):** A crash log containing `:::` and `::::` fences is automatically wrapped in `:::::data ... :::::` and round-trips losslessly with `0` injected rules.
+4. **Scoped context reduction & cache stability:** Filtering a multi-module `AGENTS.md` to `src/audio/engine.ts` cuts compiled prompt size by **45.2%** (`736` → `403` chars), split into `256` chars of cacheable `stablePrefix` + `145` chars of `volatileSuffix`.
+
+> **Honest boundary:** Syntax alone does not stop an LLM from obeying raw Markdown if you paste files directly into a prompt. AFM's security and caching guarantees take effect when your harness or hook parses AFM and routes `rules` vs. `passive_data` into separate prompt channels (or enforces `afm lint` on agent writes).
+
+---
+
+## Drop-In Adoption Hooks
+
+Adopt AFM incrementally in any existing repo without rewriting your agent harness:
+
+- **GitHub Action:** Copy `hooks/github-action-afm-lint.yml` to `.github/workflows/afm-lint.yml` to lint `.md`/`.afm` files on PRs.
+- **pre-commit:** Reference `.pre-commit-hooks.yaml` (`id: afm-lint`) in `.pre-commit-config.yaml`.
+- **Claude Code / agent harness hook:** Wire `hooks/claude-code-settings.json` (`PostToolUse` on `Write|Edit` → `hooks/afm-guard.py`) to immediately block agents from escalating authority or writing disallowed rules into `.md`/`.afm` files.
+- **Agent authoring skill:** Drop `SKILL.md` into your agent's skills directory so agents write valid `afm/0.1` blocks natively.
 
 ---
 
@@ -156,7 +203,10 @@ Measured on Node `v22.23.5` (Linux x64) via `npm run bench`:
 - `SPEC.md` — Full AFM v0.1 specification
 - `SKILL.md` — Compact agent authoring skill for teaching LLMs to write AFM natively
 - `src/` — Zero-dependency TypeScript reference implementation (`parser`, `compiler`, `linter`, `glob`, `serializer`, `cli`)
-- `conformance/` — Language-agnostic `.md` + `.expected.json` test suite for ports (Python, Rust, Go, etc.)
+- `python/` — Zero-dependency Python 3.10+ port (`afm_md`, `afm-py` CLI, unittest + conformance suite)
+- `hooks/` — Drop-in adoption hooks (GitHub Action template, Claude Code `PostToolUse` guard) + `.pre-commit-hooks.yaml`
+- `examples/` — Runnable truthful demos in TypeScript (`demo.ts`) and Python (`demo.py`)
+- `conformance/` — Language-agnostic `.md` + `.expected.json` test suite for ports (TypeScript, Python, future Rust/Go)
 - `test/` — Conformance, real-world use-case, adversarial/ReDoS/fuzz, and CLI E2E test suites
 - `bench/` — Throughput, monorepo scan, and context/cache-stability benchmarks
 
@@ -165,7 +215,10 @@ Measured on Node `v22.23.5` (Linux x64) via `npm run bench`:
 ```bash
 npm run typecheck
 npm test
+npm run demo
 npm run bench
+python3 -m unittest discover -s python/tests -v
+python3 examples/demo.py
 ```
 
 ## License

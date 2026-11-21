@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Write|Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "AFM_MAX_AUTHOR=agent python3 /path/to/afm/hooks/afm-guard.py"
+          }
+        ]
+      }
+    ]
+  }
+}
