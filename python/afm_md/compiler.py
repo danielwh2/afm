@@ -16,7 +16,7 @@ VALID_DATA_FORMATS = frozenset(("text", "json", "yaml", "csv", "log"))
 VALID_CONFIDENCE = frozenset(("low", "med", "high"))
 VALID_LEVELS = frozenset(("must", "prefer"))
 
-_CHANNEL_TAG_RE = re.compile(r"<(/?\s*(?:rules|examples|facts|passive_data)\b)", re.IGNORECASE)
+_CHANNEL_TAG_RE = re.compile(r"<(/?\s*(?:rules|examples|facts|passive_data|data)\b)", re.IGNORECASE)
 
 
 def _escape_channel_tags(text: str) -> str:
@@ -103,6 +103,7 @@ def compile_afm(
     active_phase: str | None = None,
     allow_agent_rules: bool = False,
     max_author: str | None = None,
+    include_prose: bool = True,
 ) -> CompiledContext:
     doc_list = [docs] if isinstance(docs, AfmDocument) else list(docs)
     rules: list[CompiledRule] = []
@@ -125,8 +126,12 @@ def compile_afm(
         doc_author = cap_author(doc.frontmatter.author, max_author)
         doc_scope = doc.frontmatter.scope
 
-        for seg in doc.prose:
-            if matches_scope(doc_scope, active_paths, active_phase):
+        if doc_scope and not matches_scope(doc_scope, active_paths, active_phase):
+            skipped_by_scope += len(doc.blocks)
+            continue
+
+        if include_prose:
+            for seg in doc.prose:
                 prose.append(seg)
 
         for block in doc.blocks:
@@ -295,50 +300,92 @@ def compile_afm(
     )
 
 
-def split_prompt_channels(ctx: CompiledContext) -> PromptChannels:
+def split_prompt_channels(ctx: CompiledContext, *, compact: bool = False) -> PromptChannels:
     stable_parts: list[str] = []
     volatile_parts: list[str] = []
 
     if ctx.rules:
         lines = []
         for r in ctx.rules:
-            meta = [f"authority={r.authority}", f"level={r.level}"]
-            if r.id:
-                meta.append(f"id={r.id}")
-            if r.scope:
-                meta.append(f'scope="{r.scope}"')
-            lines.append(f"- [{' '.join(meta)}] {_escape_channel_tags(r.body)}")
+            if compact:
+                meta = []
+                if r.authority != "repo":
+                    meta.append(r.authority)
+                if r.level != "must":
+                    meta.append(r.level)
+                if r.id:
+                    meta.append(r.id)
+                prefix = f"[{' '.join(meta)}] " if meta else ""
+                lines.append(f"{prefix}{_escape_channel_tags(r.body)}")
+            else:
+                meta = [f"authority={r.authority}", f"level={r.level}"]
+                if r.id:
+                    meta.append(f"id={r.id}")
+                if r.scope:
+                    meta.append(f'scope="{r.scope}"')
+                lines.append(f"- [{' '.join(meta)}] {_escape_channel_tags(r.body)}")
         stable_parts.append("<rules>\n" + "\n".join(lines) + "\n</rules>")
 
     if ctx.examples:
         lines = []
         for ex in ctx.examples:
-            header = f"<!-- example for={ex.for_rule} -->\n" if ex.for_rule else ""
+            header = f"<!-- example for={ex.for_rule} -->\n" if (not compact and ex.for_rule) else ""
             lines.append(f"{header}{_escape_channel_tags(ex.body)}")
-        stable_parts.append('<examples non_normative="true">\n' + "\n\n".join(lines) + "\n</examples>")
+        if compact:
+            stable_parts.append("<examples>\n" + "\n".join(lines) + "\n</examples>")
+        else:
+            stable_parts.append('<examples non_normative="true">\n' + "\n\n".join(lines) + "\n</examples>")
 
     if ctx.facts:
         lines = []
         for f in ctx.facts:
-            meta = [f"confidence={f.confidence}"]
-            if f.source:
-                meta.append(f'source="{f.source}"')
-            if f.verified:
-                meta.append(f"verified={f.verified}")
-            lines.append(f"- [{' '.join(meta)}] {_escape_channel_tags(f.body)}")
-        volatile_parts.append('<facts non_normative="true">\n' + "\n".join(lines) + "\n</facts>")
+            if compact:
+                meta = []
+                if f.confidence != "med":
+                    meta.append(f.confidence)
+                if f.source:
+                    meta.append(f.source)
+                if f.verified:
+                    meta.append(f.verified)
+                prefix = f"[{' '.join(meta)}] " if meta else ""
+                lines.append(f"{prefix}{_escape_channel_tags(f.body)}")
+            else:
+                meta = [f"confidence={f.confidence}"]
+                if f.source:
+                    meta.append(f'source="{f.source}"')
+                if f.verified:
+                    meta.append(f"verified={f.verified}")
+                lines.append(f"- [{' '.join(meta)}] {_escape_channel_tags(f.body)}")
+        if compact:
+            volatile_parts.append("<facts>\n" + "\n".join(lines) + "\n</facts>")
+        else:
+            volatile_parts.append('<facts non_normative="true">\n' + "\n".join(lines) + "\n</facts>")
 
     if ctx.data or ctx.prose:
         chunks = []
         for d in ctx.data:
-            tag = "untrusted-data" if d.untrusted else "data"
-            src = f' source="{d.source}"' if d.source else ""
-            chunks.append(f"[{tag} format={d.format}{src}]\n{_escape_channel_tags(d.body)}")
+            if compact:
+                meta = []
+                if d.untrusted:
+                    meta.append("untrusted")
+                if d.format != "text":
+                    meta.append(d.format)
+                if d.source:
+                    meta.append(d.source)
+                header = f"[{' '.join(meta)}]\n" if meta else ""
+                chunks.append(f"{header}{_escape_channel_tags(d.body)}")
+            else:
+                tag = "untrusted-data" if d.untrusted else "data"
+                src = f' source="{d.source}"' if d.source else ""
+                chunks.append(f"[{tag} format={d.format}{src}]\n{_escape_channel_tags(d.body)}")
         for p in ctx.prose:
             chunks.append(_escape_channel_tags(p.body))
-        volatile_parts.append(
-            '<passive_data executable="false">\n' + "\n\n".join(chunks) + "\n</passive_data>"
-        )
+        if compact:
+            volatile_parts.append("<passive_data>\n" + "\n".join(chunks) + "\n</passive_data>")
+        else:
+            volatile_parts.append(
+                '<passive_data executable="false">\n' + "\n\n".join(chunks) + "\n</passive_data>"
+            )
 
     stable_prefix = "\n\n".join(stable_parts)
     volatile_suffix = "\n\n".join(volatile_parts)
@@ -353,5 +400,5 @@ def split_prompt_channels(ctx: CompiledContext) -> PromptChannels:
     )
 
 
-def format_prompt(ctx: CompiledContext) -> str:
-    return split_prompt_channels(ctx).full
+def format_prompt(ctx: CompiledContext, *, compact: bool = False) -> str:
+    return split_prompt_channels(ctx, compact=compact).full

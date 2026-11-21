@@ -410,6 +410,23 @@ export function parseAfm(input: string, options: ParseOptions = {}): AfmDocument
     options.maxAuthor,
   );
 
+  // O(1) document-level scope fast-skip: if frontmatter declares a scope that
+  // does not match the active task, skip scanning the document body entirely.
+  if (
+    frontmatter.scope &&
+    (options.activePaths !== undefined || options.activePhase !== undefined) &&
+    !matchesScope(frontmatter.scope, options.activePaths, options.activePhase)
+  ) {
+    return {
+      frontmatter,
+      blocks,
+      prose,
+      diagnostics,
+      skippedBlocks,
+      file,
+    };
+  }
+
   const len = input.length;
   let pos = startPos;
   let lineNum = startLine;

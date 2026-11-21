@@ -202,6 +202,8 @@ function main(): void {
     let allowAgentRules = false;
     let maxAuthor: AuthorKind | undefined;
     let showStats = false;
+    let compact = false;
+    let includeProse = true;
 
     for (let i = 1; i < args.length; i++) {
       const a = args[i]!;
@@ -218,12 +220,14 @@ function main(): void {
       else if (a === "--max-author" && args[i + 1]) {
         maxAuthor = parseMaxAuthor(args[++i]);
       } else if (a === "--stats") showStats = true;
+      else if (a === "--compact") compact = true;
+      else if (a === "--no-prose") includeProse = false;
       else targets.push(a);
     }
 
     if (targets.length === 0) {
       console.error(
-        "Usage: afm compile <path...> [--path <p>...] [--phase <name>] [--format json|prompt|channels] [--allow-agent-rules] [--max-author <level>] [--stats]",
+        "Usage: afm compile <path...> [--path <p>...] [--phase <name>] [--format json|prompt|channels] [--compact] [--no-prose] [--allow-agent-rules] [--max-author <level>] [--stats]",
       );
       process.exit(2);
     }
@@ -243,12 +247,13 @@ function main(): void {
       activePhase,
       allowAgentRules,
       maxAuthor,
+      includeProse,
     });
 
     if (format === "prompt") {
-      console.log(formatPrompt(ctx));
+      console.log(formatPrompt(ctx, { compact }));
     } else if (format === "channels") {
-      console.log(JSON.stringify(splitPromptChannels(ctx), null, 2));
+      console.log(JSON.stringify(splitPromptChannels(ctx, { compact }), null, 2));
     } else {
       console.log(JSON.stringify(ctx, null, 2));
     }

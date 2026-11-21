@@ -48,6 +48,8 @@ def main(argv: list[str] | None = None) -> int:
             sp.add_argument("--path", action="append", default=None)
             sp.add_argument("--phase")
             sp.add_argument("--allow-agent-rules", action="store_true")
+            sp.add_argument("--compact", action="store_true")
+            sp.add_argument("--no-prose", action="store_true")
             sp.add_argument("--format", choices=("prompt", "json", "channels"), default="prompt")
 
     wrap_p = sub.add_parser("wrap")
@@ -118,13 +120,19 @@ def main(argv: list[str] | None = None) -> int:
             active_phase=args.phase,
             allow_agent_rules=args.allow_agent_rules,
             max_author=args.max_author,
+            include_prose=not args.no_prose,
         )
         if args.format == "json":
             print(json.dumps(dataclasses.asdict(ctx), indent=2))
         elif args.format == "channels":
-            print(json.dumps(dataclasses.asdict(split_prompt_channels(ctx)), indent=2))
+            print(
+                json.dumps(
+                    dataclasses.asdict(split_prompt_channels(ctx, compact=args.compact)),
+                    indent=2,
+                )
+            )
         else:
-            print(format_prompt(ctx))
+            print(format_prompt(ctx, compact=args.compact))
         return 0
 
     return 2

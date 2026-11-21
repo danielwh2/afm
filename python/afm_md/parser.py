@@ -379,6 +379,20 @@ def parse_afm(
     lines = _normalize_lines(text)
     fm, start_idx = _parse_frontmatter(lines, max_author=max_author)
 
+    if (
+        fm.scope
+        and (active_paths is not None or active_phase is not None)
+        and not matches_scope(fm.scope, active_paths, active_phase)
+    ):
+        return AfmDocument(
+            frontmatter=fm,
+            blocks=[],
+            prose=[],
+            diagnostics=[],
+            skipped_blocks=0,
+            file=file,
+        )
+
     blocks: list[AfmBlock] = []
     prose: list[AfmProseSegment] = []
     diagnostics: list[AfmDiagnostic] = []

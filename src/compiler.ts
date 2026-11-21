@@ -12,6 +12,7 @@ import type {
   DataFormat,
   FactConfidence,
   PromptChannels,
+  PromptFormatOptions,
   RuleAuthority,
   RuleLevel,
 } from "./types.js";
@@ -48,7 +49,7 @@ const VALID_LEVELS = new Set<RuleLevel>(["must", "prefer"]);
  * Escapes XML-like AFM channel boundary tags inside untrusted/passive content
  * so payload text can never close `<passive_data>` and open a fake `<rules>` block.
  */
-const CHANNEL_TAG_RE = /<(\/?\s*(?:rules|examples|facts|passive_data)\b)/gi;
+const CHANNEL_TAG_RE = /<(\/?\s*(?:rules|examples|facts|passive_data|data)\b)/gi;
 
 function escapeChannelTags(text: string): string {
   return text.replace(CHANNEL_TAG_RE, "&lt;$1");
@@ -83,8 +84,13 @@ export function compileAfm(
     const docAuthor = capAuthor(doc.frontmatter.author, options.maxAuthor);
     const docScope = doc.frontmatter.scope;
 
-    for (const seg of doc.prose) {
-      if (matchesScope(docScope, options.activePaths, options.activePhase)) {
+    if (docScope && !matchesScope(docScope, options.activePaths, options.activePhase)) {
+      skippedByScope += doc.blocks.length;
+      continue;
+    }
+
+    if (options.includeProse !== false) {
+      for (const seg of doc.prose) {
         prose.push(seg);
       }
     }
@@ -290,12 +296,24 @@ export function compileAfm(
  * (rules + examples) and a `volatileSuffix` (facts + passive data + prose).
  * Escapes channel tags inside passive/untrusted bodies to prevent tag breakout.
  */
-export function splitPromptChannels(ctx: CompiledContext): PromptChannels {
+export function splitPromptChannels(
+  ctx: CompiledContext,
+  options: PromptFormatOptions = {},
+): PromptChannels {
+  const compact = options.compact === true;
   const stableParts: string[] = [];
   const volatileParts: string[] = [];
 
   if (ctx.rules.length > 0) {
     const lines = ctx.rules.map((r) => {
+      if (compact) {
+        const meta: string[] = [];
+        if (r.authority !== "repo") meta.push(r.authority);
+        if (r.level !== "must") meta.push(r.level);
+        if (r.id) meta.push(r.id);
+        const prefix = meta.length > 0 ? `[${meta.join(" ")}] ` : "";
+        return `${prefix}${escapeChannelTags(r.body)}`;
+      }
       const meta = [`authority=${r.authority}`, `level=${r.level}`];
       if (r.id) meta.push(`id=${r.id}`);
       if (r.scope) meta.push(`scope="${r.scope}"`);
@@ -306,39 +324,62 @@ export function splitPromptChannels(ctx: CompiledContext): PromptChannels {
 
   if (ctx.examples.length > 0) {
     const lines = ctx.examples.map((ex) => {
-      const header = ex.for ? `<!-- example for=${ex.for} -->\n` : "";
+      const header = !compact && ex.for ? `<!-- example for=${ex.for} -->\n` : "";
       return `${header}${escapeChannelTags(ex.body)}`;
     });
     stableParts.push(
-      `<examples non_normative="true">\n${lines.join("\n\n")}\n</examples>`,
+      compact
+        ? `<examples>\n${lines.join("\n")}\n</examples>`
+        : `<examples non_normative="true">\n${lines.join("\n\n")}\n</examples>`,
     );
   }
 
   if (ctx.facts.length > 0) {
     const lines = ctx.facts.map((f) => {
+      if (compact) {
+        const meta: string[] = [];
+        if (f.confidence !== "med") meta.push(f.confidence);
+        if (f.source) meta.push(f.source);
+        if (f.verified) meta.push(f.verified);
+        const prefix = meta.length > 0 ? `[${meta.join(" ")}] ` : "";
+        return `${prefix}${escapeChannelTags(f.body)}`;
+      }
       const meta = [`confidence=${f.confidence}`];
       if (f.source) meta.push(`source="${f.source}"`);
       if (f.verified) meta.push(`verified=${f.verified}`);
       return `- [${meta.join(" ")}] ${escapeChannelTags(f.body)}`;
     });
     volatileParts.push(
-      `<facts non_normative="true">\n${lines.join("\n")}\n</facts>`,
+      compact
+        ? `<facts>\n${lines.join("\n")}\n</facts>`
+        : `<facts non_normative="true">\n${lines.join("\n")}\n</facts>`,
     );
   }
 
   if (ctx.data.length > 0 || ctx.prose.length > 0) {
     const chunks: string[] = [];
     for (const d of ctx.data) {
-      const tag = d.untrusted ? "untrusted-data" : "data";
-      chunks.push(
-        `[${tag} format=${d.format}${d.source ? ` source="${d.source}"` : ""}]\n${escapeChannelTags(d.body)}`,
-      );
+      if (compact) {
+        const meta: string[] = [];
+        if (d.untrusted) meta.push("untrusted");
+        if (d.format !== "text") meta.push(d.format);
+        if (d.source) meta.push(d.source);
+        const header = meta.length > 0 ? `[${meta.join(" ")}]\n` : "";
+        chunks.push(`${header}${escapeChannelTags(d.body)}`);
+      } else {
+        const tag = d.untrusted ? "untrusted-data" : "data";
+        chunks.push(
+          `[${tag} format=${d.format}${d.source ? ` source="${d.source}"` : ""}]\n${escapeChannelTags(d.body)}`,
+        );
+      }
     }
     for (const p of ctx.prose) {
       chunks.push(escapeChannelTags(p.body));
     }
     volatileParts.push(
-      `<passive_data executable="false">\n${chunks.join("\n\n")}\n</passive_data>`,
+      compact
+        ? `<passive_data>\n${chunks.join("\n")}\n</passive_data>`
+        : `<passive_data executable="false">\n${chunks.join("\n\n")}\n</passive_data>`,
     );
   }
 
@@ -355,6 +396,9 @@ export function splitPromptChannels(ctx: CompiledContext): PromptChannels {
 /**
  * Formats a compiled AFM bundle into a single prompt-cache-stable string.
  */
-export function formatPrompt(ctx: CompiledContext): string {
-  return splitPromptChannels(ctx).full;
+export function formatPrompt(
+  ctx: CompiledContext,
+  options: PromptFormatOptions = {},
+): string {
+  return splitPromptChannels(ctx, options).full;
 }

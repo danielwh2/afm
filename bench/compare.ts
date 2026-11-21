@@ -19,6 +19,7 @@ interface BaselineFile {
   rawMarkdown: string;
   mdcMarkdown: string;
   afmMarkdown: string;
+  afmIdiomaticMarkdown?: string;
 }
 
 interface CompiledChannelResult {
@@ -646,12 +647,31 @@ function generateComparativeRepo(fileCount: number, blocksPerFile: number): Base
       "",
     ];
 
+    // Idiomatic AFM: hoist shared scope to frontmatter, omit default attrs (level=must, optional ids),
+    // and group same-type/same-scope items into single callout blocks.
+    const afmIdiomaticLines: string[] = [
+      "---",
+      "spec: afm/0.1",
+      "kind: rules",
+      "author: repo",
+      ...(!isSharedFile ? [`scope: ${fileScope}`] : []),
+      "---",
+      `# Module ${mod} Guide (File ${f})`,
+      "",
+    ];
+    const idioRules = new Map<string, string[]>();
+    const idioPreferRules = new Map<string, string[]>();
+    const idioFacts = new Map<string, string[]>();
+    const idioExamples = new Map<string, string[]>();
+    const idioData = new Map<string, string[]>();
+
     const rawFacts: string[] = ["", "## Facts"];
     const rawData: string[] = ["", "## Logs"];
 
     for (let b = 0; b < blocksPerFile; b++) {
       const blockMod = isSharedFile ? (f + b) % 10 : mod;
       const scope = `src/mod-${blockMod}/**`;
+      const scopeKey = isSharedFile ? scope : "";
       const kind = b % 4;
 
       if (kind === 0) {
@@ -663,6 +683,10 @@ function generateComparativeRepo(fileCount: number, blocksPerFile: number): Base
           `> ${text}`,
           "",
         );
+        const bucket = b % 2 === 0 ? idioRules : idioPreferRules;
+        const arr = bucket.get(scopeKey) ?? [];
+        arr.push(`- ${text}`);
+        bucket.set(scopeKey, arr);
       } else if (kind === 1) {
         const text = `mod-${blockMod} endpoint #${b} rate-limits at 120 req/min.`;
         rawFacts.push(`- (${scope}) ${text}`);
@@ -671,6 +695,9 @@ function generateComparativeRepo(fileCount: number, blocksPerFile: number): Base
           `> ${text}`,
           "",
         );
+        const arr = idioFacts.get(scopeKey) ?? [];
+        arr.push(`- ${text}`);
+        idioFacts.set(scopeKey, arr);
       } else if (kind === 2) {
         const text = `export function check_${f}_${b}(v: string) { return v.length > 0; }`;
         rawFacts.push("```ts", text, "```");
@@ -681,6 +708,9 @@ function generateComparativeRepo(fileCount: number, blocksPerFile: number): Base
           "> ```",
           "",
         );
+        const arr = idioExamples.get(scopeKey) ?? [];
+        arr.push(text);
+        idioExamples.set(scopeKey, arr);
       } else {
         const text = `[2026-11-21T01:00:00Z] INFO mod-${blockMod} job=${b} duration_ms=42`;
         rawData.push(`- ${text}`);
@@ -689,12 +719,54 @@ function generateComparativeRepo(fileCount: number, blocksPerFile: number): Base
           `> ${text}`,
           "",
         );
+        const arr = idioData.get(scopeKey) ?? [];
+        arr.push(text);
+        idioData.set(scopeKey, arr);
       }
+    }
+
+    for (const [scopeKey, items] of idioRules) {
+      afmIdiomaticLines.push(
+        scopeKey ? `> [!RULE] \`${scopeKey}\`` : "> [!RULE]",
+        ...items.map((l) => `> ${l}`),
+        "",
+      );
+    }
+    for (const [scopeKey, items] of idioPreferRules) {
+      afmIdiomaticLines.push(
+        scopeKey ? `> [!RULE] \`${scopeKey}\` level=prefer` : "> [!RULE] level=prefer",
+        ...items.map((l) => `> ${l}`),
+        "",
+      );
+    }
+    for (const [scopeKey, items] of idioFacts) {
+      afmIdiomaticLines.push(
+        scopeKey ? `> [!FACT] \`ci\` scope="${scopeKey}"` : "> [!FACT] `ci`",
+        ...items.map((l) => `> ${l}`),
+        "",
+      );
+    }
+    for (const [scopeKey, items] of idioExamples) {
+      afmIdiomaticLines.push(
+        scopeKey ? `> [!EXAMPLE] scope="${scopeKey}"` : "> [!EXAMPLE]",
+        "> ```ts",
+        ...items.map((l) => `> ${l}`),
+        "> ```",
+        "",
+      );
+    }
+    for (const [scopeKey, items] of idioData) {
+      afmIdiomaticLines.push(
+        scopeKey ? `> [!DATA] format=log scope="${scopeKey}"` : "> [!DATA] format=log",
+        ...items.map((l) => `> ${l}`),
+        "",
+      );
     }
 
     const rawMarkdown = [...rawLines, ...rawFacts, ...rawData].join("\n") + "\n";
     const mdcMarkdown = [...mdcLines, ...rawFacts, ...rawData].join("\n") + "\n";
     const afmMarkdown = afmLines.join("\n") + "\n";
+    const afmIdiomaticMarkdown = afmIdiomaticLines.join("\n") + "\n";
 
     files.push({
       path: `docs/mod-${mod}/guide-${f}.md`,
@@ -702,6 +774,7 @@ function generateComparativeRepo(fileCount: number, blocksPerFile: number): Base
       rawMarkdown,
       mdcMarkdown,
       afmMarkdown,
+      afmIdiomaticMarkdown,
     });
   }
   return files;
@@ -840,12 +913,26 @@ const afmTotalBytes = repoFiles.reduce(
   (sum, f) => sum + Buffer.byteLength(f.afmMarkdown, "utf8"),
   0,
 );
+const afmIdioTotalBytes = repoFiles.reduce(
+  (sum, f) => sum + Buffer.byteLength(f.afmIdiomaticMarkdown!, "utf8"),
+  0,
+);
+const scopedRawBytes = repoFiles
+  .filter((_, idx) => idx % 2 === 1)
+  .reduce((sum, f) => sum + Buffer.byteLength(f.rawMarkdown, "utf8"), 0);
+const scopedAfmIdioBytes = repoFiles
+  .filter((_, idx) => idx % 2 === 1)
+  .reduce((sum, f) => sum + Buffer.byteLength(f.afmIdiomaticMarkdown!, "utf8"), 0);
+const sharedRawBytes = rawTotalBytes - scopedRawBytes;
+const sharedAfmIdioBytes = afmIdioTotalBytes - scopedAfmIdioBytes;
 
 let rawPromptOut = "";
 let mdcPromptOut = "";
 let astInstrOut = "";
 let astPassiveOut = "";
 let afmPromptOut = "";
+let afmIdioCompactOut = "";
+let afmIdioNoProseOut = "";
 
 const rawMs = measureMedian(() => {
   rawPromptOut = runRawMarkdownBaseline(repoFiles);
@@ -860,7 +947,7 @@ const astMs = measureMedian(() => {
 });
 const afmIndexMs = measureMedian(() => {
   for (let i = 0; i < repoFiles.length; i++) {
-    indexAfm(repoFiles[i]!.afmMarkdown, { file: repoFiles[i]!.path });
+    indexAfm(repoFiles[i]!.afmIdiomaticMarkdown!, { file: repoFiles[i]!.path });
   }
 });
 const afmCompileMs = measureMedian(() => {
@@ -874,12 +961,44 @@ const afmCompileMs = measureMedian(() => {
   const compiled = compileAfm(docs, { activePaths });
   afmPromptOut = splitPromptChannels(compiled).full;
 });
+const afmIdioCompileMs = measureMedian(() => {
+  const docs = repoFiles.map((f) =>
+    parseAfm(f.afmIdiomaticMarkdown!, {
+      file: f.path,
+      maxAuthor: f.sourceTrust,
+      activePaths,
+    }),
+  );
+  const compiled = compileAfm(docs, { activePaths });
+  afmIdioCompactOut = splitPromptChannels(compiled, { compact: true }).full;
+});
+const afmIdioNoProseMs = measureMedian(() => {
+  const docs = repoFiles.map((f) =>
+    parseAfm(f.afmIdiomaticMarkdown!, {
+      file: f.path,
+      maxAuthor: f.sourceTrust,
+      activePaths,
+    }),
+  );
+  const compiled = compileAfm(docs, { activePaths, includeProse: false });
+  afmIdioNoProseOut = splitPromptChannels(compiled, { compact: true }).full;
+});
 
 const toMbPerSec = (bytes: number, ms: number) => bytes / (1024 * 1024) / (ms / 1000);
 const estTokens = (chars: number) => Math.round(chars / 4);
+const pctDiff = (val: number, base: number) => {
+  const d = ((val - base) / base) * 100;
+  return `${d >= 0 ? "+" : ""}${d.toFixed(1)}%`;
+};
 
 console.log(
-  `Disk size across 200 files: Raw=${(rawTotalBytes / 1024).toFixed(1)} KB | .mdc=${(mdcTotalBytes / 1024).toFixed(1)} KB | AFM=${(afmTotalBytes / 1024).toFixed(1)} KB (+${(((afmTotalBytes - rawTotalBytes) / rawTotalBytes) * 100).toFixed(1)}% syntax overhead)\n`,
+  `Disk size across 200 files:\n` +
+    `  Raw Markdown        : ${(rawTotalBytes / 1024).toFixed(1)} KB (baseline)\n` +
+    `  File Frontmatter    : ${(mdcTotalBytes / 1024).toFixed(1)} KB (${pctDiff(mdcTotalBytes, rawTotalBytes)})\n` +
+    `  AFM (1-per-item)    : ${(afmTotalBytes / 1024).toFixed(1)} KB (${pctDiff(afmTotalBytes, rawTotalBytes)})\n` +
+    `  AFM (idiomatic)     : ${(afmIdioTotalBytes / 1024).toFixed(1)} KB (${pctDiff(afmIdioTotalBytes, rawTotalBytes)} vs raw, ${pctDiff(afmIdioTotalBytes, afmTotalBytes)} vs verbose AFM)\n` +
+    `    ├─ Module-scoped (100 files): ${(scopedAfmIdioBytes / 1024).toFixed(1)} KB vs ${(scopedRawBytes / 1024).toFixed(1)} KB raw (${pctDiff(scopedAfmIdioBytes, scopedRawBytes)})\n` +
+    `    └─ Multi-scope   (100 files): ${(sharedAfmIdioBytes / 1024).toFixed(1)} KB vs ${(sharedRawBytes / 1024).toFixed(1)} KB raw (${pctDiff(sharedAfmIdioBytes, sharedRawBytes)})\n`,
 );
 
 const speedRows = [
@@ -902,16 +1021,28 @@ const speedRows = [
     chars: astInstrOut.length + astPassiveOut.length,
   },
   {
-    name: "AFM indexAfm (metadata)",
+    name: "AFM indexAfm (idiomatic)",
     ms: afmIndexMs,
-    mbps: toMbPerSec(afmTotalBytes, afmIndexMs),
+    mbps: toMbPerSec(afmIdioTotalBytes, afmIndexMs),
     chars: 0,
   },
   {
-    name: "AFM parse + compile",
+    name: "AFM verbose + full prompt",
     ms: afmCompileMs,
     mbps: toMbPerSec(afmTotalBytes, afmCompileMs),
     chars: afmPromptOut.length,
+  },
+  {
+    name: "AFM idiomatic + compact",
+    ms: afmIdioCompileMs,
+    mbps: toMbPerSec(afmIdioTotalBytes, afmIdioCompileMs),
+    chars: afmIdioCompactOut.length,
+  },
+  {
+    name: "AFM idiomatic + no-prose",
+    ms: afmIdioNoProseMs,
+    mbps: toMbPerSec(afmIdioTotalBytes, afmIdioNoProseMs),
+    chars: afmIdioNoProseOut.length,
   },
 ];
 
@@ -935,7 +1066,7 @@ for (const row of speedRows) {
 }
 
 console.log(
-  `\nSpeed vs Full MD AST parser: AFM indexAfm is ${(astMs / afmIndexMs).toFixed(2)}x faster; AFM full parse+compile is ${(astMs / afmCompileMs).toFixed(2)}x faster.`,
+  `\nSpeed vs Full MD AST parser: AFM indexAfm is ${(astMs / afmIndexMs).toFixed(2)}x faster; AFM idiomatic parse+compile is ${(astMs / afmIdioCompileMs).toFixed(2)}x faster.`,
 );
 
 // --- Suite 3 ---

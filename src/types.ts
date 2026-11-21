@@ -179,6 +179,13 @@ export interface CompileOptions {
   today?: string;
   /** Trust boundary cap applied to every compiled document's author. */
   maxAuthor?: AuthorKind;
+  /** Include passive unmarked prose segments in compiled output (default: true). */
+  includeProse?: boolean;
+}
+
+export interface PromptFormatOptions {
+  /** Omit default/redundant attributes (e.g. level=must, authority=repo, scope) to minimize prompt tokens. */
+  compact?: boolean;
 }
 
 export interface LintOptions {
