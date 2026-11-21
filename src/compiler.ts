@@ -34,13 +34,7 @@ const CONFIDENCE_ORDER: Record<FactConfidence, number> = {
   low: 2,
 };
 
-const VALID_DATA_FORMATS = new Set<DataFormat>([
-  "text",
-  "json",
-  "yaml",
-  "csv",
-  "log",
-]);
+const VALID_DATA_FORMATS = new Set<DataFormat>(["text", "json", "yaml", "csv", "log"]);
 
 const VALID_CONFIDENCE = new Set<FactConfidence>(["low", "med", "high"]);
 const VALID_LEVELS = new Set<RuleLevel>(["must", "prefer"]);
@@ -130,9 +124,7 @@ export function compileAfm(
         // Lattice: user (0) > repo (1) > agent (2)
         const rawAuth = block.attrs.authority;
         let authority: RuleAuthority =
-          rawAuth === "user" || rawAuth === "repo" || rawAuth === "agent"
-            ? rawAuth
-            : docAuthor;
+          rawAuth === "user" || rawAuth === "repo" || rawAuth === "agent" ? rawAuth : docAuthor;
 
         if (AUTHORITY_ORDER[authority] < AUTHORITY_ORDER[docAuthor]) {
           downgradedRules++;
@@ -217,9 +209,7 @@ export function compileAfm(
           endLine: block.endLine,
         });
       } else {
-        const format: DataFormat = VALID_DATA_FORMATS.has(
-          block.attrs.format as DataFormat,
-        )
+        const format: DataFormat = VALID_DATA_FORMATS.has(block.attrs.format as DataFormat)
           ? (block.attrs.format as DataFormat)
           : "text";
         const untrusted =
@@ -272,8 +262,7 @@ export function compileAfm(
     return a.startLine - b.startLine;
   });
 
-  const emittedBlocks =
-    rules.length + examples.length + facts.length + data.length;
+  const emittedBlocks = rules.length + examples.length + facts.length + data.length;
 
   return {
     rules,
@@ -396,9 +385,6 @@ export function splitPromptChannels(
 /**
  * Formats a compiled AFM bundle into a single prompt-cache-stable string.
  */
-export function formatPrompt(
-  ctx: CompiledContext,
-  options: PromptFormatOptions = {},
-): string {
+export function formatPrompt(ctx: CompiledContext, options: PromptFormatOptions = {}): string {
   return splitPromptChannels(ctx, options).full;
 }

@@ -36,11 +36,7 @@ describe("CLI end-to-end", () => {
     assert.equal(clean.status, 0);
     assert.ok(clean.stdout.includes("clean"));
 
-    const dirty = runCli([
-      "lint",
-      resolve(CONFORMANCE, "03-external-injection.md"),
-      "--json",
-    ]);
+    const dirty = runCli(["lint", resolve(CONFORMANCE, "03-external-injection.md"), "--json"]);
     assert.equal(dirty.status, 1);
     const diags = JSON.parse(dirty.stdout);
     assert.ok(diags.some((d: { code: string }) => d.code === "disallowed-rule"));

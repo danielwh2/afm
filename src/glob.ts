@@ -135,9 +135,7 @@ export function matchesScope(
 
     for (let i = 0; i < activePaths.length; i++) {
       const p = activePaths[i]!;
-      const posOk =
-        positivePaths.length === 0 ||
-        positivePaths.some((pat) => matchGlob(pat, p));
+      const posOk = positivePaths.length === 0 || positivePaths.some((pat) => matchGlob(pat, p));
       if (!posOk) continue;
 
       const excluded = negativePaths.some((pat) => matchGlob(pat, p));

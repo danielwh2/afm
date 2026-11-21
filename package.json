@@ -21,7 +21,11 @@
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
+    "check": "tsc -p tsconfig.json --noEmit",
     "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "oxlint --deny-warnings src test bench examples",
+    "fmt": "oxfmt src test bench examples",
+    "fmt:check": "oxfmt --check src test bench examples",
     "test": "npm run build && node --test dist/test/*.test.js",
     "bench": "npm run build && node dist/bench/bench.js",
     "bench:compare": "npm run build && node dist/bench/compare.js",
@@ -42,6 +46,8 @@
   ],
   "devDependencies": {
     "@types/node": "^26.6.6",
+    "oxfmt": "^0.79.0",
+    "oxlint": "^1.94.0",
     "typescript": "^7.0.2"
   }
 }

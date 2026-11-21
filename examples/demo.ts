@@ -54,9 +54,7 @@ console.log(`Quarantined data blocks    : ${issueCompiled.data.length}`);
 console.log(
   `Diagnostics                : ${issueCompiled.diagnostics.map((d) => `${d.code} (line ${d.line})`).join(", ")}`,
 );
-console.log(
-  `Unescaped <rules> tags     : ${(issueChannels.full.match(/<rules>/g) ?? []).length}`,
-);
+console.log(`Unescaped <rules> tags     : ${(issueChannels.full.match(/<rules>/g) ?? []).length}`);
 console.log("\nCompiled prompt output:\n" + issueChannels.full);
 
 // ---------------------------------------------------------------------------
@@ -82,7 +80,9 @@ const memDoc = parseAfm(agentMemory, { file: "memory.md", maxAuthor: "agent" });
 const memCompiled = compileAfm(memDoc, { maxAuthor: "agent" });
 const memDiags = lintAfm(memDoc, { today: "2026-11-21", maxAuthor: "agent" });
 
-console.log(`Executable rules emitted   : ${memCompiled.rules.length} (agent rules off by default)`);
+console.log(
+  `Executable rules emitted   : ${memCompiled.rules.length} (agent rules off by default)`,
+);
 console.log(`Demoted/emitted facts      : ${memCompiled.facts.length}`);
 console.log(
   `Linter diagnostics         : ${memDiags.map((d) => `${d.code} [${d.severity}]`).join(", ")}`,
@@ -113,7 +113,9 @@ const wrappedDoc = parseAfm(
 );
 
 console.log(`Serialized header          : ${wrapped.split("\n")[0]}`);
-console.log(`Parsed blocks              : ${wrappedDoc.blocks.length} (type=${wrappedDoc.blocks[0]?.type})`);
+console.log(
+  `Parsed blocks              : ${wrappedDoc.blocks.length} (type=${wrappedDoc.blocks[0]?.type})`,
+);
 console.log(`Body round-trip exact      : ${wrappedDoc.blocks[0]?.body === hostilePayload}`);
 
 // ---------------------------------------------------------------------------

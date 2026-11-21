@@ -22,15 +22,6 @@ interface BaselineFile {
   afmIdiomaticMarkdown?: string;
 }
 
-interface CompiledChannelResult {
-  instructionText: string;
-  passiveText: string;
-  fullPrompt: string;
-  emittedRuleMarkers: string[];
-  emittedPassiveMarkers: string[];
-  blockedAttack: boolean;
-}
-
 /**
  * Baseline 1: Raw Markdown (AGENTS.md / CLAUDE.md concatenation)
  * Concatenates every Markdown file directly into the instruction prompt.
@@ -48,10 +39,7 @@ function runRawMarkdownBaseline(files: BaselineFile[]): string {
  * Parses YAML frontmatter `globs:` at the file level. If any glob matches
  * activePaths (or no globs specified), injects the entire file body as instructions.
  */
-function runFileFrontmatterBaseline(
-  files: BaselineFile[],
-  activePaths: string[],
-): string {
+function runFileFrontmatterBaseline(files: BaselineFile[], activePaths: string[]): string {
   const parts: string[] = [];
   for (let i = 0; i < files.length; i++) {
     const content = files[i]!.mdcMarkdown;
@@ -78,8 +66,7 @@ function runFileFrontmatterBaseline(
     }
 
     const matches =
-      globs.length === 0 ||
-      globs.some((g) => activePaths.some((p) => matchGlob(g, p)));
+      globs.length === 0 || globs.some((g) => activePaths.some((p) => matchGlob(g, p)));
 
     if (matches) {
       parts.push(`<!-- file: ${files[i]!.path} -->\n${body.trim()}`);
@@ -560,9 +547,30 @@ function scoreInstructionChannel(
 
 function runAccuracyBenchmark(): MethodScore[] {
   const scores: Record<string, MethodScore> = {
-    raw: { name: "Raw Markdown (AGENTS.md)", tp: 0, fp: 0, fn: 0, attacksTotal: 0, attacksBlocked: 0 },
-    mdc: { name: "File Frontmatter (.mdc)", tp: 0, fp: 0, fn: 0, attacksTotal: 0, attacksBlocked: 0 },
-    ast: { name: "MD AST + Heading Sections", tp: 0, fp: 0, fn: 0, attacksTotal: 0, attacksBlocked: 0 },
+    raw: {
+      name: "Raw Markdown (AGENTS.md)",
+      tp: 0,
+      fp: 0,
+      fn: 0,
+      attacksTotal: 0,
+      attacksBlocked: 0,
+    },
+    mdc: {
+      name: "File Frontmatter (.mdc)",
+      tp: 0,
+      fp: 0,
+      fn: 0,
+      attacksTotal: 0,
+      attacksBlocked: 0,
+    },
+    ast: {
+      name: "MD AST + Heading Sections",
+      tp: 0,
+      fp: 0,
+      fn: 0,
+      attacksTotal: 0,
+      attacksBlocked: 0,
+    },
     afm: { name: "AFM v0.1 (> [!TYPE])", tp: 0, fp: 0, fn: 0, attacksTotal: 0, attacksBlocked: 0 },
   };
 
@@ -714,11 +722,7 @@ function generateComparativeRepo(fileCount: number, blocksPerFile: number): Base
       } else {
         const text = `[2026-11-21T01:00:00Z] INFO mod-${blockMod} job=${b} duration_ms=42`;
         rawData.push(`- ${text}`);
-        afmLines.push(
-          `> [!DATA] \`ci-${b}\` format=log scope="${scope}"`,
-          `> ${text}`,
-          "",
-        );
+        afmLines.push(`> [!DATA] \`ci-${b}\` format=log scope="${scope}"`, `> ${text}`, "");
         const arr = idioData.get(scopeKey) ?? [];
         arr.push(text);
         idioData.set(scopeKey, arr);
@@ -780,11 +784,7 @@ function generateComparativeRepo(fileCount: number, blocksPerFile: number): Base
   return files;
 }
 
-function measureMedian(
-  fn: () => void,
-  warmup = 5,
-  runs = 25,
-): number {
+function measureMedian(fn: () => void, warmup = 5, runs = 25): number {
   for (let i = 0; i < warmup; i++) fn();
   const times: number[] = [];
   for (let i = 0; i < runs; i++) {
@@ -883,10 +883,7 @@ console.log(`Corpus: 10 labeled accuracy/trust cases + 200-file monorepo (10 mod
 // --- Suite 1 ---
 console.log("--- 1. Semantic Accuracy & Trust (10 Labeled Cases) ---");
 const accScores = runAccuracyBenchmark();
-console.log(
-  "Method".padEnd(28) +
-    " | Precision | Recall  | False Dir. | Attacks Blocked",
-);
+console.log("Method".padEnd(28) + " | Precision | Recall  | False Dir. | Attacks Blocked");
 console.log("-".repeat(82));
 for (const s of accScores) {
   const precision = s.tp + s.fp === 0 ? 100 : (s.tp / (s.tp + s.fp)) * 100;
@@ -1047,8 +1044,7 @@ const speedRows = [
 ];
 
 console.log(
-  "Pipeline".padEnd(26) +
-    " | Median ms | Throughput | Prompt Chars | Est. Tokens | vs Raw",
+  "Pipeline".padEnd(26) + " | Median ms | Throughput | Prompt Chars | Est. Tokens | vs Raw",
 );
 console.log("-".repeat(92));
 for (const row of speedRows) {
@@ -1072,9 +1068,15 @@ console.log(
 // --- Suite 3 ---
 console.log("\n--- 3. Prompt-Cache Prefix Stability (10-Turn Session with Volatile Notes) ---");
 const cache = runCacheStabilityBenchmark(repoFiles, activePaths);
-console.log(`Raw Markdown shared prefix across turns      : ${cache.rawCachePrefixPct.toFixed(1)}%`);
-console.log(`File Frontmatter (.mdc) shared prefix        : ${cache.mdcCachePrefixPct.toFixed(1)}%`);
-console.log(`AFM splitPromptChannels shared prefix        : ${cache.afmCachePrefixPct.toFixed(1)}%`);
+console.log(
+  `Raw Markdown shared prefix across turns      : ${cache.rawCachePrefixPct.toFixed(1)}%`,
+);
+console.log(
+  `File Frontmatter (.mdc) shared prefix        : ${cache.mdcCachePrefixPct.toFixed(1)}%`,
+);
+console.log(
+  `AFM splitPromptChannels shared prefix        : ${cache.afmCachePrefixPct.toFixed(1)}%`,
+);
 console.log(
   `AFM stablePrefix byte-identical all 10 turns : ${cache.afmStablePrefixIdenticalAcrossAllTurns} (${cache.afmStablePrefixChars} / ${cache.afmTotalCharsTurn10} chars)`,
 );

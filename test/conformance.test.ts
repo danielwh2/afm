@@ -33,9 +33,7 @@ describe("AFM v0.1 conformance suite", () => {
       const mdPath = join(conformanceDir, file);
       const expectedPath = mdPath.replace(/\.md$/, ".expected.json");
       const content = readFileSync(mdPath, "utf8");
-      const fixture = JSON.parse(
-        readFileSync(expectedPath, "utf8"),
-      ) as FixtureExpectation;
+      const fixture = JSON.parse(readFileSync(expectedPath, "utf8")) as FixtureExpectation;
 
       const doc = parseAfm(content, {
         file,
@@ -75,10 +73,7 @@ describe("AFM v0.1 conformance suite", () => {
 
 describe("AFM prompt formatting and prompt-cache stability", () => {
   it("emits stable rules before volatile facts and passive data", () => {
-    const content = readFileSync(
-      join(conformanceDir, "01-basic-channels.md"),
-      "utf8",
-    );
+    const content = readFileSync(join(conformanceDir, "01-basic-channels.md"), "utf8");
     const compiled = compileAfm(parseAfm(content, { file: "01-basic-channels.md" }));
     const prompt = formatPrompt(compiled);
 

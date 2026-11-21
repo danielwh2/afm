@@ -2,11 +2,7 @@ export { parseAfm, indexAfm, capAuthor } from "./parser.js";
 export { compileAfm, formatPrompt, splitPromptChannels } from "./compiler.js";
 export { lintAfm } from "./linter.js";
 export { matchesScope, matchGlob } from "./glob.js";
-export {
-  serializeBlock,
-  serializeDocument,
-  appendBlock,
-} from "./serializer.js";
+export { serializeBlock, serializeDocument, appendBlock } from "./serializer.js";
 export type {
   AfmDiagnostic,
   AfmDocument,

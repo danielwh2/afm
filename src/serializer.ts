@@ -1,7 +1,4 @@
-import type {
-  SerializeBlockOptions,
-  SerializeDocumentOptions,
-} from "./types.js";
+import type { SerializeBlockOptions, SerializeDocumentOptions } from "./types.js";
 
 const BARE_VALUE_SAFE_RE = /^[^\s"\\`]+$/;
 
@@ -33,8 +30,7 @@ export function serializeBlock(options: SerializeBlockOptions): string {
   }
 
   const tag = `[!${type.toUpperCase()}]`;
-  const header =
-    attrParts.length > 0 ? `> ${tag} ${attrParts.join(" ")}` : `> ${tag}`;
+  const header = attrParts.length > 0 ? `> ${tag} ${attrParts.join(" ")}` : `> ${tag}`;
 
   if (cleanBody.length === 0) {
     return header;
@@ -52,10 +48,7 @@ export function serializeBlock(options: SerializeBlockOptions): string {
  * Appends a breakout-safe AFM callout block to an existing document string
  * without modifying any existing lines (append- and merge-safe).
  */
-export function appendBlock(
-  existingContent: string,
-  block: SerializeBlockOptions,
-): string {
+export function appendBlock(existingContent: string, block: SerializeBlockOptions): string {
   const serialized = serializeBlock(block);
   if (existingContent.trim().length === 0) {
     return `${serialized}\n`;

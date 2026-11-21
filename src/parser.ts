@@ -28,14 +28,9 @@ const AUTHOR_TRUST_RANK: Record<AuthorKind, number> = {
  * Caps a claimed document author against a harness-supplied trust boundary.
  * Higher rank number = lower trust (external=3 is least trusted).
  */
-export function capAuthor(
-  claimed: AuthorKind,
-  maxAuthor?: AuthorKind,
-): AuthorKind {
+export function capAuthor(claimed: AuthorKind, maxAuthor?: AuthorKind): AuthorKind {
   if (!maxAuthor) return claimed;
-  return AUTHOR_TRUST_RANK[claimed] < AUTHOR_TRUST_RANK[maxAuthor]
-    ? maxAuthor
-    : claimed;
+  return AUTHOR_TRUST_RANK[claimed] < AUTHOR_TRUST_RANK[maxAuthor] ? maxAuthor : claimed;
 }
 
 /**
@@ -81,11 +76,7 @@ function parseHeaderMeta(
     const keyStart = i;
     while (i < len) {
       const c = raw.charCodeAt(i);
-      const isKeyChar =
-        (c >= 97 && c <= 122) ||
-        (c >= 48 && c <= 57) ||
-        c === 95 ||
-        c === 45;
+      const isKeyChar = (c >= 97 && c <= 122) || (c >= 48 && c <= 57) || c === 95 || c === 45;
       if (!isKeyChar) break;
       i++;
     }
@@ -164,10 +155,7 @@ function parseHeaderMeta(
   if (positional !== undefined) {
     if (blockType === "rule" && attrs.scope === undefined) {
       attrs.scope = positional;
-    } else if (
-      (blockType === "fact" || blockType === "data") &&
-      attrs.source === undefined
-    ) {
+    } else if ((blockType === "fact" || blockType === "data") && attrs.source === undefined) {
       attrs.source = positional;
     } else if (blockType === "example" && attrs.for === undefined) {
       attrs.for = positional;
@@ -195,8 +183,7 @@ function matchCalloutHeader(
 
   const typeStart = i;
   const first = line.charCodeAt(i);
-  const isAlpha =
-    (first >= 65 && first <= 90) || (first >= 97 && first <= 122);
+  const isAlpha = (first >= 65 && first <= 90) || (first >= 97 && first <= 122);
   if (!isAlpha) return null;
   i++;
 
@@ -229,14 +216,6 @@ function matchCalloutHeader(
     : "data";
 
   return { rawType, resolvedType, metaRaw: line.slice(i) };
-}
-
-/**
- * Strips one leading `>` and at most one following space from a callout body line.
- */
-function stripCalloutPrefix(line: string): string {
-  if (line.length <= 1) return "";
-  return line.charCodeAt(1) === 32 ? line.slice(2) : line.slice(1);
 }
 
 function unquoteYamlScalar(raw: string): string {
@@ -405,10 +384,7 @@ export function parseAfm(input: string, options: ParseOptions = {}): AfmDocument
   const prose: AfmProseSegment[] = [];
   let skippedBlocks = 0;
 
-  const { frontmatter, startPos, startLine } = parseFrontmatterSection(
-    input,
-    options.maxAuthor,
-  );
+  const { frontmatter, startPos, startLine } = parseFrontmatterSection(input, options.maxAuthor);
 
   // O(1) document-level scope fast-skip: if frontmatter declares a scope that
   // does not match the active task, skip scanning the document body entirely.
@@ -487,8 +463,7 @@ export function parseAfm(input: string, options: ParseOptions = {}): AfmDocument
     blockBodyLines = [];
   };
 
-  const hasScopeFilter =
-    options.activePaths !== undefined || options.activePhase !== undefined;
+  const hasScopeFilter = options.activePaths !== undefined || options.activePhase !== undefined;
 
   while (pos < len) {
     const lineStart = pos;
@@ -498,9 +473,7 @@ export function parseAfm(input: string, options: ParseOptions = {}): AfmDocument
     lineNum++;
 
     const cleanEnd =
-      lineEnd > lineStart && input.charCodeAt(lineEnd - 1) === 13
-        ? lineEnd - 1
-        : lineEnd;
+      lineEnd > lineStart && input.charCodeAt(lineEnd - 1) === 13 ? lineEnd - 1 : lineEnd;
 
     const c0 = lineStart < cleanEnd ? input.charCodeAt(lineStart) : 0;
 
@@ -539,13 +512,7 @@ export function parseAfm(input: string, options: ParseOptions = {}): AfmDocument
         flushProse(lineNum - 1);
         const attrs =
           header.metaRaw.length > 0
-            ? parseHeaderMeta(
-                header.metaRaw,
-                header.resolvedType,
-                lineNum,
-                file,
-                diagnostics,
-              )
+            ? parseHeaderMeta(header.metaRaw, header.resolvedType, lineNum, file, diagnostics)
             : {};
 
         inBlock = true;
@@ -558,11 +525,7 @@ export function parseAfm(input: string, options: ParseOptions = {}): AfmDocument
 
         if (hasScopeFilter) {
           const effectiveScope = attrs.scope ?? frontmatter.scope;
-          blockSkipped = !matchesScope(
-            effectiveScope,
-            options.activePaths,
-            options.activePhase,
-          );
+          blockSkipped = !matchesScope(effectiveScope, options.activePaths, options.activePhase);
           if (blockSkipped) skippedBlocks++;
         } else {
           blockSkipped = false;
@@ -597,10 +560,7 @@ export function indexAfm(
   options: { file?: string; maxAuthor?: AuthorKind } = {},
 ): AfmIndex {
   const file = options.file;
-  const { frontmatter, startPos, startLine } = parseFrontmatterSection(
-    input,
-    options.maxAuthor,
-  );
+  const { frontmatter, startPos, startLine } = parseFrontmatterSection(input, options.maxAuthor);
   const blocks: AfmIndexBlock[] = [];
   const diagnosticsSink: AfmDiagnostic[] = [];
 
@@ -625,9 +585,7 @@ export function indexAfm(
     lineNum++;
 
     const cleanEnd =
-      lineEnd > lineStart && input.charCodeAt(lineEnd - 1) === 13
-        ? lineEnd - 1
-        : lineEnd;
+      lineEnd > lineStart && input.charCodeAt(lineEnd - 1) === 13 ? lineEnd - 1 : lineEnd;
 
     const c0 = lineStart < cleanEnd ? input.charCodeAt(lineStart) : 0;
 
@@ -635,8 +593,7 @@ export function indexAfm(
       if (c0 === 62) {
         current.endLine = lineNum;
         const lineLen = cleanEnd - lineStart;
-        const prefixLen =
-          lineLen >= 2 && input.charCodeAt(lineStart + 1) === 32 ? 2 : 1;
+        const prefixLen = lineLen >= 2 && input.charCodeAt(lineStart + 1) === 32 ? 2 : 1;
         current.bodyChars += Math.max(0, lineLen - prefixLen) + 1;
         continue;
       }
@@ -660,13 +617,7 @@ export function indexAfm(
       if (header) {
         const attrs =
           header.metaRaw.length > 0
-            ? parseHeaderMeta(
-                header.metaRaw,
-                header.resolvedType,
-                lineNum,
-                file,
-                diagnosticsSink,
-              )
+            ? parseHeaderMeta(header.metaRaw, header.resolvedType, lineNum, file, diagnosticsSink)
             : {};
         inBlock = true;
         current = {

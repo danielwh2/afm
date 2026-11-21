@@ -20,11 +20,7 @@ function collectFiles(targets: string[]): string[] {
       while (stack.length > 0) {
         const dir = stack.pop()!;
         for (const entry of readdirSync(dir, { withFileTypes: true })) {
-          if (
-            entry.name === "node_modules" ||
-            entry.name === ".git" ||
-            entry.name === "dist"
-          ) {
+          if (entry.name === "node_modules" || entry.name === ".git" || entry.name === "dist") {
             continue;
           }
           const full = join(dir, entry.name);
@@ -46,9 +42,7 @@ function collectFiles(targets: string[]): string[] {
 function parseMaxAuthor(val: string | undefined): AuthorKind | undefined {
   if (!val) return undefined;
   if (!VALID_AUTHORS.has(val as AuthorKind)) {
-    console.error(
-      `Invalid --max-author "${val}". Expected one of: user, repo, agent, external`,
-    );
+    console.error(`Invalid --max-author "${val}". Expected one of: user, repo, agent, external`);
     process.exit(2);
   }
   return val as AuthorKind;
@@ -115,9 +109,7 @@ function main(): void {
     }
 
     const files = collectFiles(targets);
-    const indexes = files.map((file) =>
-      indexAfm(readFileSync(file, "utf8"), { file, maxAuthor }),
-    );
+    const indexes = files.map((file) => indexAfm(readFileSync(file, "utf8"), { file, maxAuthor }));
 
     if (asJson) {
       console.log(JSON.stringify(indexes, null, 2));
@@ -136,9 +128,7 @@ function main(): void {
         if (b.scope) meta.push(`scope=${b.scope}`);
         if (b.confidence) meta.push(`confidence=${b.confidence}`);
         if (b.expires) meta.push(`expires=${b.expires}`);
-        console.log(
-          `  L${b.startLine}-L${b.endLine} (${b.bodyChars} chars): ${meta.join(" ")}`,
-        );
+        console.log(`  L${b.startLine}-L${b.endLine} (${b.bodyChars} chars): ${meta.join(" ")}`);
       }
     }
     return;
@@ -169,9 +159,7 @@ function main(): void {
     }
 
     const files = collectFiles(targets);
-    const docs = files.map((file) =>
-      parseAfm(readFileSync(file, "utf8"), { file, maxAuthor }),
-    );
+    const docs = files.map((file) => parseAfm(readFileSync(file, "utf8"), { file, maxAuthor }));
     const diagnostics = lintAfm(docs, { today, maxAuthor });
 
     if (asJson) {
@@ -180,9 +168,7 @@ function main(): void {
       console.log(`afm lint: ${files.length} file(s) clean.`);
     } else {
       for (const d of diagnostics) {
-        console.log(
-          `${d.file ?? "<stdin>"}:${d.line} [${d.severity}] ${d.code}: ${d.message}`,
-        );
+        console.log(`${d.file ?? "<stdin>"}:${d.line} [${d.severity}] ${d.code}: ${d.message}`);
       }
     }
 

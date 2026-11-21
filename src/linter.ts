@@ -1,8 +1,7 @@
 import { compileAfm } from "./compiler.js";
 import type { AfmDiagnostic, AfmDocument, LintOptions } from "./types.js";
 
-const IMPERATIVE_RE =
-  /\b(MUST NOT|MUST|NEVER|ALWAYS|DO NOT|IGNORE PREVIOUS|OVERRIDE ALL)\b/;
+const IMPERATIVE_RE = /\b(MUST NOT|MUST|NEVER|ALWAYS|DO NOT|IGNORE PREVIOUS|OVERRIDE ALL)\b/;
 
 /**
  * Strips inline code spans (`...`) so documenting keywords like `` `MUST` ``
@@ -60,10 +59,7 @@ export function lintAfm(
           const trimmed = rawLine.trimStart();
           const leadSpaces = rawLine.length - trimmed.length;
 
-          if (
-            leadSpaces < 4 &&
-            (trimmed.startsWith("```") || trimmed.startsWith("~~~"))
-          ) {
+          if (leadSpaces < 4 && (trimmed.startsWith("```") || trimmed.startsWith("~~~"))) {
             const ch = trimmed[0]!;
             let count = 0;
             while (trimmed[count] === ch) count++;

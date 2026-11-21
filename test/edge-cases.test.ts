@@ -54,14 +54,8 @@ owner: "team #1"
     assert.equal(doc.frontmatter.scope, "src/a/**,src/b/**");
     assert.equal(doc.frontmatter.extra?.owner, "team #1");
 
-    assert.equal(
-      compileAfm(doc, { activePaths: ["src/b/file.ts"] }).rules.length,
-      1,
-    );
-    assert.equal(
-      compileAfm(doc, { activePaths: ["src/c/file.ts"] }).rules.length,
-      0,
-    );
+    assert.equal(compileAfm(doc, { activePaths: ["src/b/file.ts"] }).rules.length, 1);
+    assert.equal(compileAfm(doc, { activePaths: ["src/c/file.ts"] }).rules.length, 0);
   });
 
   it("handles escaped quotes, backslashes, and positional backtick shorthand in block headers", () => {

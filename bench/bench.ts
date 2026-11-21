@@ -1,10 +1,4 @@
-import {
-  parseAfm,
-  indexAfm,
-  compileAfm,
-  formatPrompt,
-  splitPromptChannels,
-} from "../src/index.js";
+import { parseAfm, indexAfm, compileAfm, formatPrompt, splitPromptChannels } from "../src/index.js";
 
 function generateDoc(numBlocks: number, scopePrefix = "src/mod"): string {
   const parts: string[] = [
@@ -124,10 +118,7 @@ const repoFiles = Array.from({ length: 500 }, (_, i) => ({
   file: `packages/pkg-${i}/AGENTS.md`,
   content: generateDoc(12, `packages/pkg-${i}/src/mod`),
 }));
-const repoBytes = repoFiles.reduce(
-  (acc, f) => acc + Buffer.byteLength(f.content, "utf8"),
-  0,
-);
+const repoBytes = repoFiles.reduce((acc, f) => acc + Buffer.byteLength(f.content, "utf8"), 0);
 console.log(
   `\nMonorepo simulation: 500 files, ${(repoBytes / (1024 * 1024)).toFixed(2)} MB total\n`,
 );
@@ -138,18 +129,15 @@ measure("indexAfm x 500 files", repoBytes, 20, () => {
 
 measure("parseAfm + compile (1 active file)", repoBytes, 20, () => {
   const active = ["packages/pkg-42/src/mod-1/app.ts"];
-  const docs = repoFiles.map((f) =>
-    parseAfm(f.content, { file: f.file, activePaths: active }),
-  );
+  const docs = repoFiles.map((f) => parseAfm(f.content, { file: f.file, activePaths: active }));
   compileAfm(docs, { activePaths: active });
 });
 
 // 4. Token / character savings from scope filtering & cache-prefix stability
 const fullCtx = compileAfm(parseAfm(doc80kb));
-const scopedCtx = compileAfm(
-  parseAfm(doc80kb, { activePaths: ["src/mod-3/index.ts"] }),
-  { activePaths: ["src/mod-3/index.ts"] },
-);
+const scopedCtx = compileAfm(parseAfm(doc80kb, { activePaths: ["src/mod-3/index.ts"] }), {
+  activePaths: ["src/mod-3/index.ts"],
+});
 const fullPrompt = formatPrompt(fullCtx);
 const scopedPrompt = formatPrompt(scopedCtx);
 const channels = splitPromptChannels(scopedCtx);

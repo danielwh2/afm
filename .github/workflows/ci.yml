@@ -22,7 +22,9 @@ jobs:
       - name: Install & verify TypeScript reference
         run: |
           npm ci
-          npm run typecheck
+          npm run check
+          npm run lint
+          npm run fmt:check
           npm test
 
       - name: Verify zero-dep Python port & conformance suite
