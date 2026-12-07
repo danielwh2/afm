@@ -1,16 +1,20 @@
 # afm-md (Python)
 
-Zero-dependency Python reference implementation of **AFM (Agent-Flavored Markdown, `afm/0.1`)**.
+Zero-dependency Python 3.10+ implementation of **AFM (Agent-Flavored Markdown, `afm/0.1`)**.
 
-Everything in a Markdown file is passive data unless explicitly marked as a rule (`> [!RULE]`) with verified authority (`user > repo > agent > external`).
+Everything in a Markdown file stays passive data unless marked as a rule (`> [!RULE]`) with verified authority (`user > repo > agent > external`).
 
 ## Install
 
+Install directly from GitHub (or from a local clone of this repo):
+
 ```bash
-pip install afm-md
+pip install "git+https://github.com/danielwh2/afm.git#subdirectory=python"
+# or from a local checkout
+pip install ./python
 ```
 
-## Quick Start
+## Quick start
 
 ```python
 from afm_md import parse_afm, compile_afm, split_prompt_channels
@@ -30,4 +34,4 @@ afm-py lint . --strict --max-author repo
 afm-py compile . --path src/audio/player.ts --format prompt --compact --no-prose
 ```
 
-Full specification, benchmarks, TypeScript reference, and adoption hooks: [github.com/danielwh2/afm](https://github.com/danielwh2/afm).
+Full specification, benchmarks, TypeScript package, and hooks: [github.com/danielwh2/afm](https://github.com/danielwh2/afm).

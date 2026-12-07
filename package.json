@@ -1,7 +1,7 @@
 {
   "name": "afm-md",
-  "version": "0.1.0",
-  "description": "Agent-Flavored Markdown (AFM) — zero-dependency single-pass parser, compiler, and linter for agent-safe Markdown.",
+  "version": "0.1.1",
+  "description": "Agent-Flavored Markdown (AFM): zero-dependency parser, compiler, and linter for agent-safe Markdown.",
   "type": "module",
   "license": "MIT",
   "exports": {
@@ -11,7 +11,7 @@
     }
   },
   "bin": {
-    "afm": "./dist/src/cli.js"
+    "afm": "dist/src/cli.js"
   },
   "files": [
     "dist/src",
